@@ -7,9 +7,9 @@
 
 | Field | Value |
 |---|---|
-| RC tag | `p0-rc3` |
-| Runtime baseline | `95f12d8` |
-| Tag commit | `33815a0` (tooling/docs; runtime diff vs `95f12d8` must be empty) |
+| RC tag | `p0-rc4` |
+| Runtime baseline | `854f114` |
+| Tag commit | `c6fea76` (tooling/docs; runtime diff vs `854f114` must be empty) |
 | Evidence commit | `<commit containing this bundle>` |
 | Rule | If runtime files changed, a new RC tag and a full re-run are required |
 
@@ -73,7 +73,7 @@ Rules:
 
 ## 6. G0 sign-off checklist
 
-- [ ] RC commit recorded and runtime diff vs `95f12d8` is empty
+- [ ] RC commit recorded and runtime diff vs `854f114` is empty
 - [ ] External developer (not project member) functional reproduction recorded
 - [ ] Functional and performance results recorded **separately**
 - [ ] LAN and public profiles sampled with topology reports (or explicitly declared out of scope by G0 review)
