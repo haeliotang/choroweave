@@ -1,6 +1,6 @@
 # ADR-15 — Portal anchor means landing pose; `rotationY` 0 faces +Z
 
-- **Status:** accepted (2026-12-24); takes effect with the next RC tag
+- **Status:** accepted (2026-12-24); implemented in `f8d19a0`, the runtime baseline for `p0-rc5` (tag not yet created)
 - **Decide before:** SHP v0.1 final freeze (G0 review target 2027-01-25)
 - **Applies to:** SHP v0.1 §5.1, §5.4, §6.1, §6.4, §7.5; the P0 viewer and generated P0 worlds
 - **Related:** ADR-02 (World Bundle), ADR-06 (SHP and `CHW_portal`), [`docs/04`](../04-spatial-hyperlink-protocol.md), [`docs/p0-rc.md`](../p0-rc.md) §6
@@ -136,7 +136,8 @@ glTF cameras look along local −Z, so a camera placed at a spawn pose needs an 
 | Claim | Grade |
 |---|---|
 | Field meanings, fixture values, missing `neon_door` nodes: read from the repository at `f58d0a5`; `apps`, `packages`, `scripts`, `worlds` and `schemas` are identical to baseline `854f114` | A |
-| Facing and distances: computed with Babylon.js 9.35.0 (null engine) from the viewer's expressions; no browser session was run for this ADR | A |
+| Facing and distances: computed with Babylon.js 9.35.0 (null engine) from the viewer's expressions at `854f114` | A |
+| After the change, both P0 worlds spawn facing their door, with no prompt at spawn and one at the door: browser E2E at `f8d19a0`. The new assertions fail when the old facing, `anchor` as door pose, or a missing node is reintroduced | A |
 | 22/22 for the signed example, both P0 worlds and variants with A2/B2 values, an extra field, or a nonsense anchor: run with `packages/check` | A |
 | Editing `anchor` or `rotationY` in the signed example breaks its signature: run with `packages/check` | A |
 | glTF 2.0 is right-handed, +Y up, asset front +Z ([specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) §3.4) | A |

@@ -1,8 +1,8 @@
-# Connecting a real LAN / public deployment (RC4)
+# Connecting a real LAN / public deployment (RC5)
 
 > Scope: how to run the P0 two-node handshake on real hosts and feed the result into the G0 evidence bundle.
 > English-first. Chinese: [`../deploy-real.md`](../deploy-real.md)
-> Current candidate: `p0-rc4`; runtime `854f114`. **RC4 is fixture-bound** — see §4 before promising public results.
+> Current candidate: `p0-rc5` (tag not yet created); runtime `f8d19a0`. **RC5 is fixture-bound** — see §4 before promising public results.
 
 ## 1. Topology
 
@@ -17,10 +17,10 @@ browser (client machine)
 - Node A serves the built viewer, `/p0/trust.json`, its descriptor, and `pixel-rooftop`.
 - Node B serves its descriptor and `neon-alley`.
 - TLS terminates at the reverse proxy. Node A/B can stay on `127.0.0.1` (they bind loopback; do not expose them directly).
-- `.example` is used because RC4 hardcodes `alice.example` / `hana.example`; for a **LAN validation** this is fine with local DNS/hosts.
-- For a **public deployment** with real domains, RC4 cannot be used as-is (see §4).
+- `.example` is used because RC5 hardcodes `alice.example` / `hana.example`; for a **LAN validation** this is fine with local DNS/hosts.
+- For a **public deployment** with real domains, RC5 cannot be used as-is (see §4).
 
-## 2. LAN deployment (works with RC4, no runtime changes)
+## 2. LAN deployment (works with RC5, no runtime changes)
 
 ### 2.1 Prepare both hosts
 
@@ -57,7 +57,7 @@ node scripts/serve-node.mjs \
   --peer https://alice.example:8443
 ```
 
-The internal ports (9443/9444) are arbitrary; the external origins must remain `:8443`/`:8444` because the RC4 viewer hardcodes them. Do not expose 9443/9444 through the firewall.
+The internal ports (9443/9444) are arbitrary; the external origins must remain `:8443`/`:8444` because the RC5 viewer hardcodes them. Do not expose 9443/9444 through the firewall.
 
 ### 2.3 Reverse proxy on each host
 
@@ -140,9 +140,9 @@ Use [`g0-evidence.md`](g0-evidence.md). Attach:
 4. Functional run (external developer): suite counts + unified report.
 5. RC commit/tag and CI run.
 
-## 4. Public deployment: RC4 blocker and required change
+## 4. Public deployment: RC5 blocker and required change
 
-RC4 cannot serve a real public domain because of hardcoded references:
+RC5 cannot serve a real public domain because of hardcoded references:
 
 | Blocker | Location |
 |---|---|
@@ -152,7 +152,7 @@ RC4 cannot serve a real public domain because of hardcoded references:
 | Node binds `127.0.0.1` only | `scripts/serve-node.mjs` (`server.listen`) |
 | Manifests are rewritten to fixed `.example` origins | `scripts/serve-node.mjs` (`ORIGINS`) |
 
-**Public validation requires a deployment profile** (planned as a new RC, e.g. RC4 — it changes runtime files and therefore needs a new tag + full re-run):
+**Public validation requires a deployment profile** (planned as a new RC, later than RC5 — it changes runtime files and therefore needs a new tag + full re-run):
 
 1. Serve `/p0/deployment.json` (or extend `/p0/trust.json`) from the client origin:
    ```json
@@ -172,7 +172,7 @@ RC4 cannot serve a real public domain because of hardcoded references:
 4. A production identity generator creates ed25519 node keys + trust anchors (not the fixture CA), and real TLS certs (Let's Encrypt or your CA) terminate at a proxy on 443 or 8443.
 5. Then run the same `perf-p0` remote driver with real origins; no host resolver or SPKI pin is needed for publicly trusted certs.
 
-Until that profile lands, **do not claim public performance evidence from RC4**. A public run is a new RC decision, not a configuration tweak.
+Until that profile lands, **do not claim public performance evidence from RC5**. A public run is a new RC decision, not a configuration tweak.
 
 ## 5. Operational checklist
 

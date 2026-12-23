@@ -7,9 +7,9 @@
 
 | Field | Value |
 |---|---|
-| RC tag | `p0-rc4` |
-| Runtime baseline | `854f114` |
-| Tag commit | `c6fea76` (tooling/docs; runtime diff vs `854f114` must be empty) |
+| RC tag | `p0-rc5` (candidate, tag not yet created) |
+| Runtime baseline | `f8d19a0` |
+| Tag commit | `<fill in after tagging>` (runtime diff vs `f8d19a0` must be empty) |
 | Evidence commit | `<commit containing this bundle>` |
 | Rule | If runtime files changed, a new RC tag and a full re-run are required |
 
@@ -34,7 +34,7 @@ Include: how nodes were launched, world directories, trust anchors, and whether 
 | Mock conformance | `44/44`? |
 | Live node protocol | `12/12`? |
 | Live hardening | `5/5`? |
-| Live browser E2E | `15/15`? |
+| Live browser E2E | `16/16`? |
 | Unified report | PASS? |
 | Functional result | **PASS / FAIL** |
 | Failure output / gaps | |
@@ -73,7 +73,7 @@ Rules:
 
 ## 6. G0 sign-off checklist
 
-- [ ] RC commit recorded and runtime diff vs `854f114` is empty
+- [ ] RC commit recorded and runtime diff vs `f8d19a0` is empty
 - [ ] External developer (not project member) functional reproduction recorded
 - [ ] Functional and performance results recorded **separately**
 - [ ] LAN and public profiles sampled with topology reports (or explicitly declared out of scope by G0 review)
@@ -86,4 +86,10 @@ Rules:
 
 - `p0-rc4` uses runtime baseline `854f114` and supersedes `p0-rc3`.
 - Reason: the licensing switch changed runtime files (SPDX headers, `/source` and the viewer Source link).
-- G0 evidence must bind to `p0-rc4`; `p0-rc3` is retained as historical evidence only and is no longer the current baseline.
+- At that time G0 evidence had to bind to `p0-rc4` (now superseded by RC5); `p0-rc3` is retained as historical evidence only and is no longer the current baseline.
+
+## RC5 record (appended 2026-12-24)
+
+- Candidate `p0-rc5` uses runtime baseline `f8d19a0` and supersedes `p0-rc4`; the tag is not yet created and no external validation has run.
+- Reason: ADR-15 changed the viewer, the P0 worlds and schema descriptions.
+- G0 evidence must bind to `p0-rc5`; evidence from `p0-rc4` and earlier is historical only and must not be reused.
