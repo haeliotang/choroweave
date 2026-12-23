@@ -1,6 +1,6 @@
 # ADR-15 — Portal anchor means landing pose; `rotationY` 0 faces +Z
 
-- **Status:** accepted (2026-12-24); implemented in `f8d19a0`, the runtime baseline for `p0-rc5` (tag not yet created)
+- **Status:** accepted (2026-12-24); implemented in `f8d19a0`, the runtime baseline for `p0-rc5`
 - **Decide before:** SHP v0.1 final freeze (G0 review target 2027-01-25)
 - **Applies to:** SHP v0.1 §5.1, §5.4, §6.1, §6.4, §7.5; the P0 viewer and generated P0 worlds
 - **Related:** ADR-02 (World Bundle), ADR-06 (SHP and `CHW_portal`), [`docs/04`](../04-spatial-hyperlink-protocol.md), [`docs/p0-rc.md`](../p0-rc.md) §6

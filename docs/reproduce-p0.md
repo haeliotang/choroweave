@@ -8,6 +8,7 @@
 ```bash
 git clone https://github.com/haeliotang/choroweave.git
 cd choroweave
+git checkout p0-rc5
 node scripts/repro-check.mjs
 ```
 
@@ -26,7 +27,7 @@ pnpm tls:fixture
 
 ## 3. 自动化验证（5–10 分钟）
 
-> 候选运行时基线：`f8d19a0`（候选 `p0-rc5`，tag 尚未创建；创建后请检出该 tag）。请记录实际测试的 commit。
+> 候选运行时基线：`f8d19a0`（tag `p0-rc5`）。请记录实际测试的 commit。
 
 ```bash
 pnpm test:p0                 # mock 一致性：44/44（2 个世界 × 22）

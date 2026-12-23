@@ -8,6 +8,7 @@
 ```bash
 git clone https://github.com/haeliotang/choroweave.git
 cd choroweave
+git checkout p0-rc5
 node scripts/repro-check.mjs
 ```
 
@@ -26,7 +27,7 @@ pnpm tls:fixture
 
 ## 3. Automated verification (5–10 min)
 
-> Candidate runtime baseline: `f8d19a0` (candidate `p0-rc5`, tag not yet created; check out the tag once it exists). Record the exact commit you test.
+> Candidate runtime baseline: `f8d19a0` (tag `p0-rc5`). Record the exact commit you test.
 
 ```bash
 pnpm test:p0                 # mock conformance: 44/44 (2 worlds × 22)

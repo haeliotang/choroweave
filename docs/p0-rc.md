@@ -1,6 +1,6 @@
 # P0 Release Candidate 与外部验证（2026-11-07）
 
-> **运行时基线：** `f8d19a0`（2026-12-24，ADR-15）。**RC 候选：** `p0-rc5`，**tag 尚未创建**。它取代 `p0-rc4`（基线 `854f114`），原因是 [ADR-15](decisions/ADR-0015-portal-anchor-and-spawn-facing.md) 改了查看器、P0 世界与 schema 说明。打 tag 后用 `git diff f8d19a0..p0-rc5 -- apps packages scripts/serve-node.mjs scripts/tls-fixture.mjs worlds schemas` 核对，结果必须为空；`p0-rc4` 及更早 tag 保留为历史 RC。
+> **运行时基线：** `f8d19a0`（2026-12-24，ADR-15）。**RC tag：** `p0-rc5`（指向 `0a01a55`）。它取代 `p0-rc4`（基线 `854f114`），原因是 [ADR-15](decisions/ADR-0015-portal-anchor-and-spawn-facing.md) 改了查看器、P0 世界与 schema 说明。用 `git diff f8d19a0..p0-rc5 -- apps packages scripts/serve-node.mjs scripts/tls-fixture.mjs worlds schemas` 核对，结果必须为空；`p0-rc4` 及更早 tag 保留为历史 RC。
 > **SHP v0.1：** 候选冻结——外部验证完成前**不是最终冻结**。
 > G0：**未授予**。目标日期 **2027-01-25**。
 > English (primary): [`en/p0-rc.md`](en/p0-rc.md)
@@ -9,7 +9,7 @@
 
 | 状态 | 含义 |
 |---|---|
-| **工程：完成** | P0-1…P0-4 实现与工具完成；mock/live 套件本地通过；CI 尚未在 rc5 上运行（未推送） |
+| **工程：完成** | P0-1…P0-4 实现与工具完成；mock/live 套件通过；[CI 绿](https://github.com/haeliotang/choroweave/actions/runs/51425238380)（测试 `998904e`，与 tag 内容一致） |
 | **RC：候选** | 运行时基线冻结在 `f8d19a0`；外部反馈前不加新功能 |
 | **G0 验收：未授予** | 缺外部复现；缺 LAN/公网性能档案 |
 
