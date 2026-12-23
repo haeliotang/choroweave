@@ -70,3 +70,4 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 - 运行时与协议文件冻结在 RC 基线；G0 前只允许验证工具、文档与测试修复。
 - RC 后任何运行时改动都必须打新 RC tag、重跑全部套件，并在外部复现 issue 中明确说明。
 - SHP v0.1 是**候选冻结**；最终冻结在外部反馈之后。G0 前的破坏性变更必须附 ADR 与迁移说明。
+- **`p0-rc5` 之后的协议文字澄清：** [ADR-16](decisions/ADR-0016-landing-precedence.md)（2026-12-24）明确了 §6.4 的落点顺序。运行时、schema 与清单均不变，P0 查看器已符合，因此不需要新 RC。

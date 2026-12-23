@@ -59,7 +59,7 @@
 | X3D WoW `Anchor.url` | `CHW_portal.target.url` | 仅允许 `https://`；不支持 `http://`、`matrix:`、`ipfs://` 作为主标识。 |
 | X3D WoW `Anchor.description` | `CHW_portal.title` / `world.json.title` | 用于预览卡片；渲染前必须转义。 |
 | X3D WoW `Inline`（外部场景） | `world.json.entry` + `portal.preview` | 预览=轻量 Inline；真正进入仍走握手。 |
-| `OMI_spawn_point` | `world.json.spawn.node`、`CHW_portal.anchor.spawnNode` | 目标世界内带该扩展的节点优先；否则用 `position`/`rotationY` 兜底。 |
+| `OMI_spawn_point` | `world.json.spawn.node`、`CHW_portal.anchor.spawnNode` | 目标世界内带该扩展的节点优先；否则用目标世界 `spawn` 的 `position`/`rotationY` 兜底。落点顺序见 §6.4。 |
 | `KHR_interactivity` 事件 | `CHW_portal` 触发 | 门户节点 SHOULD 同时具备 `KHR_node_selectability`；图内用 `event/onSelect` 触发 `CHW/traverse` 扩展操作（未知操作 no-op，见 §6.2）。 |
 | MSF "Web of Worlds" | 整体设计目标 | 本草案定位为"WoW 的一个可实现 profile"。 |
 | Hubs 房间链接（已上线先例） | 预览卡 + 一键进入 | 借鉴 UX；SHP 额外补身份交接、能力协商、回滚与门禁。 |
@@ -172,7 +172,7 @@
 - **坐标**：位置单位为米，采用 glTF 坐标系（右手系，+Y 向上）。
 - **朝向**：`rotationY` 单位为度，表示绕 +Y 的右手旋转。0 度时主体面朝 +Z；角度 θ 的水平前向为 `(sin θ, 0, cos θ)`，即 90 → +X、180 → −Z、−90 → −X。适用于 `spawn`、`portals[].anchor` 与 `/portal/arrive` 返回的 `spawn`。
 - **由节点提供出生姿态时**：前向 = 节点世界旋转作用于 +Z，再投影到水平面。glTF 相机沿局部 −Z 观察，因此把相机放到出生姿态时需额外旋转半圈，或显式设置注视目标。
-- **门户位置**：门户在源世界的位置是 `entity` 所指节点的世界变换。`anchor` 只是**目标世界**中的建议落点；读者 MUST NOT 用 `anchor` 定位源世界中的门户。
+- **门户位置**：门户在源世界的位置是 `entity` 所指节点的世界变换。`anchor` 只是**目标世界**中的建议落点（何时生效见 §6.4）；读者 MUST NOT 用 `anchor` 定位源世界中的门户。
 
 ---
 
@@ -222,8 +222,13 @@
 
 1. 目标世界 `spawn.node` 指向节点名；该节点带 `OMI_spawn_point` 时，以节点变换为出生位置/朝向。
 2. 若目标场景无该扩展，使用 `spawn.position` 与 `spawn.rotationY`（默认 `[0,0,0]`/`0`）。
-3. 门户侧 `anchor` 只作为**建议**：目标世界 MAY 忽略并回落到自己的 `spawn`；忽略时握手回执中返回实际 spawn（§7.5）。
-4. 冲突规则：目标世界 `spawn` > 门户 `anchor` > 场景默认原点。任何情况下不得把玩家放进碰撞体内部。
+3. **落点顺序（ADR-16）**：读者把访客放到以下第一个可用的位置：
+   1. `/portal/arrive` 响应返回的 `spawn`（§7.5）；
+   2. `anchor.spawnNode` 所指的目标场景节点，前提是该节点带 `OMI_spawn_point`；
+   3. 目标世界自己的 `spawn`，按第 1、2 条解析。
+
+   第 2 步在 v0.1 中为 OPTIONAL：直接进入第 3 步的读者同样合规。`spawnNode` 未知或未声明不算错误，继续第 3 步；节点 MUST NOT 为此返回可区分的错误。
+4. `anchor.position` 与 `anchor.rotationY` 仅供预览与编辑工具参考，读者 MUST NOT 据此放置访客。任何情况下不得把玩家放进碰撞体内部。
 
 ---
 
@@ -327,7 +332,7 @@ stateDiagram-v2
 | `nonce` | ✓ | 16–32 字节 base64url，单次使用。 |
 | `requestedAt` | ✓ | date-time；与节点时钟偏差 >120s 拒绝。 |
 
-响应 `201`：`{sessionToken, tokenExpiresAt, room:{endpoint, roomId}, spawn:{position, rotationY}, capabilities, arriveReceipt?}`。错误码：`E_WORLD_NOT_FOUND` · `E_WORLD_MISMATCH` · `E_SIGNATURE_INVALID` · `E_POLICY_DENIED` · `E_CAPABILITY_MISMATCH` · `E_RATE_LIMITED` · `E_ROOM_FULL` · `E_TOKEN_REPLAY` · `E_VERSION_UNSUPPORTED`。错误响应 MUST 不回显请求中的敏感字段。
+响应 `201`：`{sessionToken, tokenExpiresAt, room:{endpoint, roomId}, spawn:{position, rotationY}, capabilities, arriveReceipt?}`。错误码：`E_WORLD_NOT_FOUND` · `E_WORLD_MISMATCH` · `E_SIGNATURE_INVALID` · `E_POLICY_DENIED` · `E_CAPABILITY_MISMATCH` · `E_RATE_LIMITED` · `E_ROOM_FULL` · `E_TOKEN_REPLAY` · `E_VERSION_UNSUPPORTED`。错误响应 MUST 不回显请求中的敏感字段。响应中的 `spawn` 遵循 §5.5 的朝向约定，并在 §6.4 的落点顺序中优先。
 
 ### 7.6 失败矩阵与回滚
 

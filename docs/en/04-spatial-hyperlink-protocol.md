@@ -58,7 +58,7 @@
 | X3D WoW `Anchor.url` | `CHW_portal.target.url` | Only `https://` is allowed; `http://`, `matrix:`, and `ipfs://` are not supported as primary identifiers. |
 | X3D WoW `Anchor.description` | `CHW_portal.title` / `world.json.title` | Used for the preview card; MUST be escaped before rendering. |
 | X3D WoW `Inline` (external scene) | `world.json.entry` + `portal.preview` | Preview = a lightweight Inline; actually entering still goes through the handshake. |
-| `OMI_spawn_point` | `world.json.spawn.node`, `CHW_portal.anchor.spawnNode` | A node carrying that extension in the target world takes priority; otherwise `position`/`rotationY` is the fallback. |
+| `OMI_spawn_point` | `world.json.spawn.node`, `CHW_portal.anchor.spawnNode` | A node carrying that extension in the target world takes priority; otherwise the `position`/`rotationY` of the target world's `spawn` is the fallback. Landing order: §6.4. |
 | `KHR_interactivity` events | `CHW_portal` trigger | A portal node SHOULD also carry `KHR_node_selectability`; inside the graph, `event/onSelect` triggers the `CHW/traverse` extension operation (unknown operations are no-ops, see §6.2). |
 | MSF "Web of Worlds" | Overall design goal | This draft positions itself as "an implementable profile of WoW". |
 | Hubs room links (shipped precedent) | Preview card + one-click entry | UX borrowed; SHP adds identity handoff, capability negotiation, rollback, and gates. |
@@ -171,7 +171,7 @@ Discovery procedure: URL → take scheme+host → fetch `/.well-known/weave-node
 - **Coordinates**: positions are in metres in the glTF coordinate system (right-handed, +Y up).
 - **Facing**: `rotationY` is in degrees, a right-handed rotation about +Y. At 0 the subject faces +Z; at angle θ its horizontal forward is `(sin θ, 0, cos θ)`, so 90 → +X, 180 → −Z, −90 → −X. This applies to `spawn`, `portals[].anchor` and the `spawn` returned by `/portal/arrive`.
 - **When a node supplies the spawn pose**: forward is the node's world rotation applied to +Z, projected onto the horizontal plane. glTF cameras look along local −Z, so a camera placed at a spawn pose needs an extra half turn, or an explicit look-at target.
-- **Portal pose**: a portal's location in the source world is the world transform of the node named by `entity`. `anchor` is only a suggested landing pose in the **target** world; readers MUST NOT use `anchor` to locate the portal in the source world.
+- **Portal pose**: a portal's location in the source world is the world transform of the node named by `entity`. `anchor` is only a suggested landing pose in the **target** world (§6.4 defines when it applies); readers MUST NOT use `anchor` to locate the portal in the source world.
 
 ---
 
@@ -221,8 +221,13 @@ Viewers without this extension **ignore it**, rendering the portal node as an or
 
 1. The target world's `spawn.node` names a node; when that node carries `OMI_spawn_point`, its node transform supplies the spawn position/orientation.
 2. If the target scene lacks that extension, `spawn.position` and `spawn.rotationY` are used (defaults `[0,0,0]`/`0`).
-3. The portal-side `anchor` is a **suggestion** only: the target world MAY ignore it and fall back to its own `spawn`; when ignored, the handshake receipt returns the actual spawn (§7.5).
-4. Conflict rule: target world `spawn` > portal `anchor` > scene default origin. In no case may a player be placed inside a collider.
+3. **Landing order (ADR-16).** A reader places the visitor at the first of these that is available:
+   1. the `spawn` returned by `/portal/arrive` (§7.5);
+   2. the target-scene node named by `anchor.spawnNode`, if that node carries `OMI_spawn_point`;
+   3. the target world's own `spawn`, resolved by rules 1 and 2.
+
+   Step 2 is OPTIONAL in v0.1: a reader that goes directly to step 3 is conformant. An unknown or undeclared `spawnNode` is not an error; continue with step 3. Nodes MUST NOT return a distinguishable error for it.
+4. `anchor.position` and `anchor.rotationY` are informative, for previews and authoring tools; readers MUST NOT place the visitor from them. In no case may a player be placed inside a collider.
 
 ---
 
@@ -326,7 +331,7 @@ Request body (`application/json`, ≤16 KiB):
 | `nonce` | ✓ | 16–32 byte base64url, single use. |
 | `requestedAt` | ✓ | date-time; rejected when the offset from the node clock exceeds 120s. |
 
-Response `201`: `{sessionToken, tokenExpiresAt, room:{endpoint, roomId}, spawn:{position, rotationY}, capabilities, arriveReceipt?}`. Error codes: `E_WORLD_NOT_FOUND` · `E_WORLD_MISMATCH` · `E_SIGNATURE_INVALID` · `E_POLICY_DENIED` · `E_CAPABILITY_MISMATCH` · `E_RATE_LIMITED` · `E_ROOM_FULL` · `E_TOKEN_REPLAY` · `E_VERSION_UNSUPPORTED`. Error responses MUST NOT echo sensitive fields from the request.
+Response `201`: `{sessionToken, tokenExpiresAt, room:{endpoint, roomId}, spawn:{position, rotationY}, capabilities, arriveReceipt?}`. Error codes: `E_WORLD_NOT_FOUND` · `E_WORLD_MISMATCH` · `E_SIGNATURE_INVALID` · `E_POLICY_DENIED` · `E_CAPABILITY_MISMATCH` · `E_RATE_LIMITED` · `E_ROOM_FULL` · `E_TOKEN_REPLAY` · `E_VERSION_UNSUPPORTED`. Error responses MUST NOT echo sensitive fields from the request. The response `spawn` follows the facing convention of §5.5 and comes first in the landing order of §6.4.
 
 ### 7.6 Failure matrix and rollback
 

@@ -146,7 +146,7 @@ glTF cameras look along local −Z, so a camera placed at a spawn pose needs an 
 
 ## Open questions
 
-1. **Does `anchor` ever take effect?** §6.4 rule 4 ranks the target's `spawn` above `anchor`, and `spawn` is a required field, so read literally `anchor` is never used. Rule 3 says the target MAY ignore it, which implies it normally counts. This needs its own clarification before final freeze. This decision works either way: the viewer already lands at the target's `spawn`.
+1. **Does `anchor` ever take effect?** *Resolved by [ADR-16](ADR-0016-landing-precedence.md) on 2026-12-24; original question follows.* §6.4 rule 4 ranks the target's `spawn` above `anchor`, and `spawn` is a required field, so read literally `anchor` is never used. Rule 3 says the target MAY ignore it, which implies it normally counts. This needs its own clarification before final freeze. This decision works either way: the viewer already lands at the target's `spawn`.
 2. **Should the conformance suite grow?** Cases for a resolvable `entity` node and for facing would let external implementers catch both errors. They would need scene access and change the published 22 and 44 counts, so this ADR adds E2E assertions first and leaves numbered cases to the reviewers.
 
 ## Review signals
