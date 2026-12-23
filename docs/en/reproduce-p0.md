@@ -26,7 +26,7 @@ pnpm tls:fixture
 
 ## 3. Automated verification (5–10 min)
 
-> Candidate runtime baseline: `95f12d8` (tag `p0-rc1`). Record the exact commit you test.
+> Candidate runtime baseline: `854f114` (tag `p0-rc4`). Record the exact commit you test.
 
 ```bash
 pnpm test:p0                 # mock conformance: 44/44 (2 worlds × 22)
@@ -53,7 +53,7 @@ The browser suite starts both HTTPS nodes itself. It maps `alice.example`/`hana.
 
 ## 4. Real deployment (LAN / public)
 
-See [`deploy-real.md`](deploy-real.md). RC3 can do a real **LAN** run with two hosts + reverse proxies and the fixture CA; a real **public** domain requires a deployment profile (new RC) because the viewer and node origins are fixture-bound.
+See [`deploy-real.md`](deploy-real.md). RC4 can do a real **LAN** run with two hosts + reverse proxies and the fixture CA; a real **public** domain requires a deployment profile (new RC) because the viewer and node origins are fixture-bound.
 
 ## 5. Manual inspection (optional, 5 min)
 

@@ -26,7 +26,7 @@ pnpm tls:fixture
 
 ## 3. 自动化验证（5–10 分钟）
 
-> 候选运行时基线：`95f12d8`（tag `p0-rc1`）。请记录实际测试的 commit。
+> 候选运行时基线：`854f114`（tag `p0-rc4`）。请记录实际测试的 commit。
 
 ```bash
 pnpm test:p0                 # mock 一致性：44/44（2 个世界 × 22）
@@ -53,7 +53,7 @@ pnpm perf:p0 --strict        # 采样冷/热切换与目标重启恢复；超预
 
 ## 4. 真实部署（LAN / 公网）
 
-见 [`deploy-real.md`](deploy-real.md)。RC3 可以用两台主机 + 反向代理 + 夹具 CA 做真实 **LAN** 验证；真实 **公网** 域名需要 deployment profile（新 RC），因为 viewer 与节点 origin 是夹具绑定的。
+见 [`deploy-real.md`](deploy-real.md)。RC4 可以用两台主机 + 反向代理 + 夹具 CA 做真实 **LAN** 验证；真实 **公网** 域名需要 deployment profile（新 RC），因为 viewer 与节点 origin 是夹具绑定的。
 
 ## 5. 手工检查（可选，5 分钟）
 
