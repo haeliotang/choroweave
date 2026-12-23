@@ -70,3 +70,4 @@ Topology validation proves DNS/TLS reachability and address classification for t
 - Runtime and protocol files are frozen at the RC baseline; only validation tooling, docs, and test fixes may land before G0.
 - Any runtime change after the RC requires a new RC tag, re-running all suites, and an explicit note in the external reproduction issue.
 - SHP v0.1 is a **candidate freeze**; final freeze follows external feedback. Breaking changes before G0 are allowed only with an ADR and a documented migration.
+- **Protocol wording clarified after `p0-rc5`:** [ADR-16](../decisions/ADR-0016-landing-precedence.md) (2026-12-24) defines the §6.4 landing order. Runtime, schemas and manifests are unchanged and the P0 viewer already conforms, so no new RC is needed.

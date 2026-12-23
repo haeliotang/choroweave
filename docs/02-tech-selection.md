@@ -36,6 +36,7 @@ choroweave 的技术路径压缩为 12 条决策。若只读一段：
 | ADR-13 | 架构原则：**Web-native at the surface, Rust-native at the core**；Rust 负责协议/验证/确定性编译/空间计算，TS 负责 Web 运行时与 Agent 接入；P0 冻结，G0 后渐进引入 | 单一权威协议语义 + 跨语言测试向量；浏览器仍是主运行环境（[详细 ADR](decisions/ADR-0013-rust-core-web-native-runtime.md)） | 高（G0 后执行） |
 | ADR-14 | 许可分层：应用/运行时/节点/脚本 **AGPL-3.0-or-later**，Schema/一致性套件/夹具 **Apache-2.0**，文档 **CC-BY-4.0**，品牌 **LicenseRef-Inceptless-Brand**；DCO 换 CLA | 防止闭源套壳/云服务不回馈，同时保证协议可被独立实现（Inceptless 2026-11-10 #19；[详细 ADR](decisions/ADR-0014-license-layer-split.md)） | 高 |
 | ADR-15 | 门户 `anchor` = **目标世界落点**，门户在源世界的位置取 `entity` 节点；`rotationY` 0 度朝 **+Z**、绕 +Y 右手旋转 | glTF 2.0 资产正面为 +Z（A）；已签名示例按此填写（[详细 ADR](decisions/ADR-0015-portal-anchor-and-spawn-facing.md)） | 高 |
+| ADR-16 | 落点优先级：`arrive` 响应的 `spawn` > `anchor.spawnNode` 点名且目标已声明的出生点（可选）> 目标世界 `spawn`；`anchor` 坐标仅供参考 | 来源世界不可信，纯静态托管也须成立（C）（[详细 ADR](decisions/ADR-0016-landing-precedence.md)） | 中高 |
 
 ---
 

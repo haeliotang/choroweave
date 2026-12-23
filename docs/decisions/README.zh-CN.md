@@ -2,7 +2,7 @@
 
 English (primary): [`README.md`](README.md)。
 
-当前 v0.1 方案的 15 条 ADR 记录在 [`../02-tech-selection.md`](../02-tech-selection.md) 的 §1（总表）与 §3（逐条论证），包括背景、证据、代价、复盘信号与未决问题。
+当前 v0.1 方案的 16 条 ADR 记录在 [`../02-tech-selection.md`](../02-tech-selection.md) 的 §1（总表）与 §3（逐条论证），包括背景、证据、代价、复盘信号与未决问题。
 
 ## 变更流程
 
@@ -31,3 +31,4 @@ English (primary): [`README.md`](README.md)。
 | ADR-13 | Rust core、Web-native runtime（G0 后，P0 不变） | `02` §3 · [`ADR-0013-rust-core-web-native-runtime.md`](ADR-0013-rust-core-web-native-runtime.md) |
 | ADR-14 | 许可分层；DCO → CLA；AGPL §13 源码入口 | `02` §1/§3 · [`ADR-0014-license-layer-split.md`](ADR-0014-license-layer-split.md) |
 | ADR-15 | 门户 `anchor` 为目标世界落点；`rotationY` 0 度朝 +Z（需新 RC） | `02` §1 · [`ADR-0015-portal-anchor-and-spawn-facing.md`](ADR-0015-portal-anchor-and-spawn-facing.md) |
+| ADR-16 | 落点优先级由目标世界决定，`anchor.spawnNode` 只用于选择入口（无需新 RC） | `02` §1 · [`ADR-0016-landing-precedence.md`](ADR-0016-landing-precedence.md) |
