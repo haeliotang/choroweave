@@ -161,8 +161,9 @@ async function loadWorld(url, canonicalHint) {
   camera.keysDown = [40, 83];
   camera.keysLeft = [37, 65];
   camera.keysRight = [39, 68];
+  // SHP §5.5: rotationY 0 faces +Z, right-handed about +Y.
   const yaw = ((manifest.spawn.rotationY ?? 0) * Math.PI) / 180;
-  camera.setTarget(new Vector3(spawn[0] + Math.sin(yaw), spawn[1] + 1.55, spawn[2] - Math.cos(yaw)));
+  camera.setTarget(new Vector3(spawn[0] + Math.sin(yaw), spawn[1] + 1.55, spawn[2] + Math.cos(yaw)));
   camera.attachControl(canvas, true);
   scene.activeCamera = camera;
 
@@ -175,7 +176,13 @@ async function loadWorld(url, canonicalHint) {
     throw new Error(`failed to load ${manifest.entry.scene}: ${err.message}`);
   }
 
-  const portal = manifest.portals[0] || null;
+  // The portal's place in this world is its `entity` node; `anchor` is a pose in the target world (SHP §5.5).
+  let portal = manifest.portals[0] || null;
+  const portalPose = portal ? findPortalPose(scene, portal.entity) : null;
+  if (portal && !portalPose) {
+    showToast(`portal ${portal.id} disabled: scene has no node "${portal.entity}"`);
+    portal = null;
+  }
   budget.limit = portal?.policy?.maxPrefetchBytes ?? DEFAULT_LIMIT;
   budget.used = 0;
   budget.aborted = false;
@@ -188,6 +195,7 @@ async function loadWorld(url, canonicalHint) {
     scene,
     camera,
     portal,
+    portalPose,
   };
 }
 
@@ -200,10 +208,20 @@ function updateUrl(world) {
   url.searchParams.set("world", world.id);
   history.replaceState(null, "", url);
 }
+function findPortalPose(scene, entity) {
+  const node = scene.getNodeByName(entity);
+  if (!node) return null;
+  const matrix = node.computeWorldMatrix(true);
+  const forward = Vector3.TransformNormal(new Vector3(0, 0, 1), matrix);
+  forward.y = 0;
+  return { position: matrix.getTranslation(), forward: forward.normalize() };
+}
+function portalDistance(world) {
+  const { x, y, z } = world.portalPose.position;
+  return Vector3.Distance(world.camera.position, new Vector3(x, y + 1.2, z));
+}
 function nearPortal(world) {
-  if (!world.portal) return false;
-  const [x, y, z] = world.portal.anchor.position;
-  return Vector3.Distance(world.camera.position, new Vector3(x, y + 1.2, z)) < PORTAL_RADIUS;
+  return Boolean(world.portal) && portalDistance(world) < PORTAL_RADIUS;
 }
 
 function openPortalDialog(world) {
@@ -333,8 +351,7 @@ function frame() {
   const pos = world.camera.position;
   ui.fps.textContent = `${engine.getFps().toFixed(0)} fps · ${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)}`;
   if (!world.portal || state.busy) { ui.prompt.classList.remove("show"); return; }
-  const [x, y, z] = world.portal.anchor.position;
-  const dist = Vector3.Distance(pos, new Vector3(x, y + 1.2, z));
+  const dist = portalDistance(world);
   if (dist < PREFETCH_RADIUS) prefetch(world);
   if (dist < PORTAL_RADIUS) { ui.promptTitle.textContent = world.portal.title || "portal"; ui.prompt.classList.add("show"); }
   else ui.prompt.classList.remove("show");
@@ -390,10 +407,16 @@ async function boot() {
     teleportToPortal: () => {
       const w = state.active;
       if (!w?.portal) return false;
-      const [x, y, z] = w.portal.anchor.position;
-      w.camera.position = new Vector3(x, y + 1.2, z + 1.6);
-      w.camera.setTarget(new Vector3(x, y + 1.2, z));
+      const { position: p, forward: f } = w.portalPose;
+      w.camera.position = new Vector3(p.x + f.x * 1.6, p.y + 1.65, p.z + f.z * 1.6);
+      w.camera.setTarget(new Vector3(p.x, p.y + 1.2, p.z));
       return true;
+    },
+    cameraPose: () => {
+      const c = state.active?.camera;
+      if (!c) return null;
+      c.computeWorldMatrix(true);
+      return { position: c.position.asArray(), forward: c.getDirection(Vector3.Forward(true)).asArray() };
     },
     prefetchTest: (bytes) => accountPrefetch(bytes),
     tryWritePointer,

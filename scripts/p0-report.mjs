@@ -54,13 +54,14 @@ if (hardening) {
 if (browser) {
   const checks = [
     ...browser.jumps.map((j) => j.ok),
+    browser.pose?.length === 2 && browser.pose.every((p) => p.ok),
     Boolean(browser.rollback?.before && browser.rollback.before === browser.rollback.after),
     browser.gesture?.code === "E_GESTURE_REQUIRED" && browser.gesture?.unchanged === true,
     browser.roomFull?.singlePlayer === true,
     browser.liveChecks?.budget?.ok === false,
     browser.liveChecks?.write?.allowed?.ok === true && browser.liveChecks?.write?.denied?.ok === false,
   ];
-  suites.push({ id: "live-browser", layer: "live-browser", passed: checks.filter(Boolean).length, total: checks.length, ok: checks.every(Boolean), detail: "10 jumps, rollback, gesture, room-full, prefetch budget, whitelist" });
+  suites.push({ id: "live-browser", layer: "live-browser", passed: checks.filter(Boolean).length, total: checks.length, ok: checks.every(Boolean), detail: "10 jumps, spawn/door pose, rollback, gesture, room-full, prefetch budget, whitelist" });
 } else suites.push({ id: "live-browser", layer: "live-browser", passed: 0, total: 0, ok: false, detail: "missing .p0-reports/live-browser.json" });
 
 const report = {

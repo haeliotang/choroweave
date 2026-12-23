@@ -1,6 +1,6 @@
 # P0 Release Candidate 与外部验证（2026-11-07）
 
-> **运行时基线：** `854f114`（2026-11-10，许可切换后）。**RC tag：** `p0-rc4`（取代 `p0-rc3`；原因是许可切换改了运行时文件：SPDX 头与 §13 Source 入口）。可用 `git diff 854f114..p0-rc4 -- apps packages scripts/serve-node.mjs scripts/tls-fixture.mjs worlds schemas` 核对；`p0-rc3` 保留为历史 RC，不再作为当前基线。
+> **运行时基线：** `f8d19a0`（2026-12-24，ADR-15）。**RC 候选：** `p0-rc5`，**tag 尚未创建**。它取代 `p0-rc4`（基线 `854f114`），原因是 [ADR-15](decisions/ADR-0015-portal-anchor-and-spawn-facing.md) 改了查看器、P0 世界与 schema 说明。打 tag 后用 `git diff f8d19a0..p0-rc5 -- apps packages scripts/serve-node.mjs scripts/tls-fixture.mjs worlds schemas` 核对，结果必须为空；`p0-rc4` 及更早 tag 保留为历史 RC。
 > **SHP v0.1：** 候选冻结——外部验证完成前**不是最终冻结**。
 > G0：**未授予**。目标日期 **2027-01-25**。
 > English (primary): [`en/p0-rc.md`](en/p0-rc.md)
@@ -9,8 +9,8 @@
 
 | 状态 | 含义 |
 |---|---|
-| **工程：完成** | P0-1…P0-4 实现与工具完成；CI 绿；mock/live 套件通过 |
-| **RC：候选** | 运行时基线冻结在 `854f114`；外部反馈前不加新功能 |
+| **工程：完成** | P0-1…P0-4 实现与工具完成；mock/live 套件本地通过；CI 尚未在 rc5 上运行（未推送） |
+| **RC：候选** | 运行时基线冻结在 `f8d19a0`；外部反馈前不加新功能 |
 | **G0 验收：未授予** | 缺外部复现；缺 LAN/公网性能档案 |
 
 P0 现在处于 **Release Candidate / External Validation**，不是功能开发阶段。范围冻结：不接生成模型、不做多人同步、不做 Agent、不做中心化发现。
@@ -22,15 +22,17 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 | Mock 一致性 | **44/44**（2 世界 × 22） | mock | `pnpm test:p0` |
 | Live 节点协议 | **12/12** | live | `scripts/live-conformance.mjs` |
 | Live 加固 | **5/5**（限流、配额、room-full、私有、密钥轮换） | live | `scripts/node-hardening.mjs` |
-| Live 浏览器 E2E | **15/15**（10 穿越 + 回滚 + 手势 + room-full + 预算 + 白名单） | live-browser | `scripts/e2e-p0.mjs` |
+| Live 浏览器 E2E | **16/16**（10 穿越 + 出生/门位姿 + 回滚 + 手势 + room-full + 预算 + 白名单） | live-browser | `scripts/e2e-p0.mjs` |
 | 统一报告 | PASS，层级分离 | mock + live | `pnpm report:p0` |
 | 覆盖矩阵 | 22 条 × 层级；8 条 mock-only 已披露 | — | `fixtures/p0/coverage.json` |
-| 性能 — headed loopback（strict） | 冷 p50 **2.48s** / p95 **3.44s**；热 p50 **51ms** / p95 **141ms**；strict PASS | loopback | `scripts/perf-p0.mjs --strict` |
-| 性能 — headless loopback（strict） | 冷 p95 **5.02s** → strict FAIL；热 p95 **639ms** | loopback | `scripts/perf-p0.mjs --strict` |
+| 性能 — headed loopback（strict） | 冷 p50 **0.24s** / p95 **0.25s**；热 p50 **47ms** / p95 **62ms**；strict PASS | loopback | `scripts/perf-p0.mjs --strict` |
+| 性能 — headless loopback（strict） | 冷 p50 **2.50s** / p95 **2.65s**；热 p50 **292ms** / p95 **492ms**；strict PASS | loopback | `scripts/perf-p0.mjs --strict` |
 | 目标重启恢复 | 重启前回滚 + 重启后重试成功 | loopback | `scripts/perf-p0.mjs` |
 | CI | mock + live + 加固 + 浏览器 E2E + 报告 + artifacts | — | GitHub Actions |
 
-性能口径：冷启动**每个样本全新浏览器进程**；热切换同页真实门户 UI。`--strict` 超预算返回非零，且现在要求**重启前回滚与重启后重试同时为真**。远程档案在采样前校验**客户端 + 两个节点的 DNS 解析与 TLS**，并把地址/TLS 明细写入报告；`--validate-only` 可只做拓扑验证。public 拒绝任何私有/loopback 解析，LAN 拒绝 loopback。仅 loopback：headed 通过、headless 冷启动失败。**CI 不跑 headed strict 性能门禁，LAN/公网档案仍未测。**
+性能口径：冷启动**每个样本全新浏览器进程**；热切换同页真实门户 UI。`--strict` 超预算返回非零，且现在要求**重启前回滚与重启后重试同时为真**。远程档案在采样前校验**客户端 + 两个节点的 DNS 解析与 TLS**，并把地址/TLS 明细写入报告；`--validate-only` 可只做拓扑验证。public 拒绝任何私有/loopback 解析，LAN 拒绝 loopback。仅 loopback：本机 headed 与 headless 均通过。**CI 不跑 headed strict 性能门禁，LAN/公网档案仍未测。**
+
+以上结果于 2026-12-24 在运行时基线 `f8d19a0` 上本地测得（Apple M1 Pro、macOS 27.3、Node 24.11、Chrome 159），未沿用 `p0-rc4` 的数字。**冷启动变快来自环境，不是 rc5 的改进**：同机复测 `p0-rc4` headed 得冷 p50 0.21s / p95 0.23s；2026-11-07 的旧记录（headed 冷 p95 3.44s，headless 冷 p95 5.02s、strict FAIL）来自 Chrome 156。冷启动对环境敏感，不能外推到其他设备。
 
 ## 3. 外部验证必须记录
 

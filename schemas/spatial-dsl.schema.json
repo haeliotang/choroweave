@@ -419,7 +419,8 @@
         "rotationY": {
           "type": "number",
           "minimum": -180,
-          "maximum": 180
+          "maximum": 180,
+          "description": "角度；绕 +Y 右手旋转，0 度面朝 +Z（SHP §5.5）。"
         },
         "scale": {
           "type": "array",
@@ -797,6 +798,7 @@
     },
     "portalAnchor": {
       "type": "object",
+      "description": "目标世界中的建议落点；不得用于定位源世界中的门户（SHP §5.5）。",
       "additionalProperties": false,
       "required": [
         "spawnNode",
@@ -821,7 +823,8 @@
         "rotationY": {
           "type": "number",
           "minimum": -180,
-          "maximum": 180
+          "maximum": 180,
+          "description": "角度；绕 +Y 右手旋转，0 度面朝 +Z（SHP §5.5）。"
         }
       }
     },

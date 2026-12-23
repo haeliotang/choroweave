@@ -26,7 +26,7 @@ pnpm tls:fixture
 
 ## 3. 自动化验证（5–10 分钟）
 
-> 候选运行时基线：`854f114`（tag `p0-rc4`）。请记录实际测试的 commit。
+> 候选运行时基线：`f8d19a0`（候选 `p0-rc5`，tag 尚未创建；创建后请检出该 tag）。请记录实际测试的 commit。
 
 ```bash
 pnpm test:p0                 # mock 一致性：44/44（2 个世界 × 22）
@@ -46,14 +46,14 @@ pnpm perf:p0 --strict        # 采样冷/热切换与目标重启恢复；超预
 | mock | 44/44 |
 | live-node | 12/12 |
 | live-hardening | 5/5 |
-| live-browser | 15/15（10 次穿越 + 回滚 + 手势 + room-full + 预算 + 白名单） |
+| live-browser | 16/16（10 次穿越 + 出生/门位姿 + 回滚 + 手势 + room-full + 预算 + 白名单） |
 | report | `REPORT: PASS` |
 
 浏览器套件会自行启动两个 HTTPS 节点；通过 Chrome host-resolver 映射 `.example`，并对两张夹具叶子证书做 **SPKI pin**（不是全局 `--ignore-certificate-errors`）。Node 侧套件严格校验 CA 链。
 
 ## 4. 真实部署（LAN / 公网）
 
-见 [`deploy-real.md`](deploy-real.md)。RC4 可以用两台主机 + 反向代理 + 夹具 CA 做真实 **LAN** 验证；真实 **公网** 域名需要 deployment profile（新 RC），因为 viewer 与节点 origin 是夹具绑定的。
+见 [`deploy-real.md`](deploy-real.md)。RC5 可以用两台主机 + 反向代理 + 夹具 CA 做真实 **LAN** 验证；真实 **公网** 域名需要 deployment profile（新 RC），因为 viewer 与节点 origin 是夹具绑定的。
 
 ## 5. 手工检查（可选，5 分钟）
 

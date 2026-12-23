@@ -1,8 +1,8 @@
-# 真实 LAN / 公网部署接入（RC4）
+# 真实 LAN / 公网部署接入（RC5）
 
 > 范围：把 P0 双节点握手跑在真实主机上，并把结果纳入 G0 证据包。
 > English (primary): [`en/deploy-real.md`](en/deploy-real.md)
-> 当前候选：`p0-rc4`；运行时 `854f114`。**RC4 是夹具绑定实现**，公网部署前请先看 §4。
+> 当前候选：`p0-rc5`（tag 尚未创建）；运行时 `f8d19a0`。**RC5 是夹具绑定实现**，公网部署前请先看 §4。
 
 ## 1. 拓扑
 
@@ -17,9 +17,9 @@
 - Node A 提供构建后的 viewer、`/p0/trust.json`、描述符和 `pixel-rooftop`。
 - Node B 提供描述符和 `neon-alley`。
 - TLS 在反向代理终止；Node A/B 可继续只监听 `127.0.0.1`（不要直接暴露）。
-- RC4 运行时把主机名/端口写死为 `alice.example:8443`、`hana.example:8444`，所以 LAN 验证用 `.example` + 本地 DNS/hosts 是可行的；公网真实域名不可直接使用。
+- RC5 运行时把主机名/端口写死为 `alice.example:8443`、`hana.example:8444`，所以 LAN 验证用 `.example` + 本地 DNS/hosts 是可行的；公网真实域名不可直接使用。
 
-## 2. LAN 部署（RC4 可直接做，不改运行时）
+## 2. LAN 部署（RC5 可直接做，不改运行时）
 
 ### 2.1 两台主机准备
 
@@ -56,7 +56,7 @@ node scripts/serve-node.mjs \
   --peer https://alice.example:8443
 ```
 
-内部端口 9443/9444 可自选；外部 origin 必须保持 `:8443`/`:8444`，因为 RC4 viewer 写死了这两个 origin。防火墙不要暴露 9443/9444。
+内部端口 9443/9444 可自选；外部 origin 必须保持 `:8443`/`:8444`，因为 RC5 viewer 写死了这两个 origin。防火墙不要暴露 9443/9444。
 
 ### 2.3 各主机反向代理
 
@@ -137,9 +137,9 @@ node scripts/perf-p0.mjs --strict               # 真实采样；超预算返回
 4. 外部开发者功能复现：套件通过数 + 统一报告。
 5. RC commit/tag 与 CI run。
 
-## 4. 公网部署：RC4 的阻塞点与所需改动
+## 4. 公网部署：RC5 的阻塞点与所需改动
 
-RC4 无法直接服务真实公网域名，原因如下：
+RC5 无法直接服务真实公网域名，原因如下：
 
 | 阻塞点 | 位置 |
 |---|---|
@@ -149,7 +149,7 @@ RC4 无法直接服务真实公网域名，原因如下：
 | Node 只绑定 `127.0.0.1` | `scripts/serve-node.mjs`（`server.listen`） |
 | Manifest 重写固定 `.example` origins | `scripts/serve-node.mjs`（`ORIGINS`） |
 
-**公网验证需要 deployment profile**（计划为新 RC，例如 RC4；它会改运行时文件，因此必须新 tag + 全量重跑）：
+**公网验证需要 deployment profile**（计划为新 RC，晚于 RC5；它会改运行时文件，因此必须新 tag + 全量重跑）：
 
 1. 客户端 origin 提供 `/p0/deployment.json`（或扩展 `/p0/trust.json`）：
    ```json
@@ -169,7 +169,7 @@ RC4 无法直接服务真实公网域名，原因如下：
 4. 生产身份生成器创建 ed25519 节点密钥 + trust anchors（不是夹具 CA）；真实 TLS 证书（Let's Encrypt 或自有 CA）在代理 443/8443 终止。
 5. 然后用同一 `perf-p0` 远程驱动 + 真实 origin；公网可信证书无需 host resolver/SPKI pin。
 
-在该 profile 落地前，**不要用 RC4 声称公网性能证据**。公网运行是新 RC 决策，不是配置微调。
+在该 profile 落地前，**不要用 RC5 声称公网性能证据**。公网运行是新 RC 决策，不是配置微调。
 
 ## 5. 运维检查
 

@@ -2,7 +2,7 @@
 
 > **English (primary):** [`docs/en/04-spatial-hyperlink-protocol.md`](en/04-spatial-hyperlink-protocol.md) · 本页为中文版（Chinese version）。
 
-> 状态：**v0.1 release candidate（候选冻结，基线 `p0-rc4` / runtime `854f114`；外部验证完成后才宣告最终冻结）** · 规范许可证：CC-BY-4.0 · 实现：应用/运行时 AGPL-3.0-or-later；Schema/一致性套件 Apache-2.0
+> 状态：**v0.1 release candidate（候选冻结，候选 `p0-rc5`（tag 未创建）/ runtime `f8d19a0`；外部验证完成后才宣告最终冻结）** · 规范许可证：CC-BY-4.0 · 实现：应用/运行时 AGPL-3.0-or-later；Schema/一致性套件 Apache-2.0
 > 范围：世界描述符（`world.json`）、世界寻址与节点发现、门户扩展 `CHW_portal`、进入握手（Traversal）、信任/签名、预取预算、访客身份与门禁、版本兼容，以及一致性测试清单。
 > 配套：[`02-tech-selection.md`](02-tech-selection.md)（ADR-01…14）、[`03-architecture.md`](03-architecture.md)（运行时与节点落地）、[`research/`](research/)（证据）。
 > 对齐对象：**MSF "Web of Worlds"**（*pages become places, links become portals*）与 **X3D 4.1 WoW Profile** 的 `Anchor`（3D 超链接）与 `Inline`（外部场景）；SHP 只补它们未定义的**握手、信任、预取、回滚**。截至 2026-11 核实：OMI 无 portal 扩展（`OMI_link` 已归档，`OMI_spawn_point` 仍 Stage 1），glTF 无 ratified 的空间链接扩展（A）。
@@ -120,7 +120,7 @@
 | `updatedAt` | date-time | ○ | 最近修订。 |
 | `protocol` | `{name:"SHP", version:"0.1"}` | ✓ | 本世界实现的 SHP 版本。 |
 | `entry` | object | ✓ | `{scene, format:"gltf-2.0", interactivity:"KHR_interactivity", sha256?}`；`scene` 为 bundle 内相对路径（`scene/*.glb`），`sha256` 仅在构建完成后出现。 |
-| `spawn` | object | ✓ | `{node, position:[x,y,z], rotationY?}`；`node` 映射 `OMI_spawn_point` 节点名。 |
+| `spawn` | object | ✓ | `{node, position:[x,y,z], rotationY?}`；`node` 映射 `OMI_spawn_point` 节点名；朝向约定见 §5.5。 |
 | `assets` | array | ✓ | 外部资产清单（§5.2），可为空数组。 |
 | `capabilities` | object | ✓ | 能力声明（§5.3）。 |
 | `portals` | array | ○ | 门户清单（§5.4），须与场景内 `CHW_portal` 一一对应。 |
@@ -158,14 +158,21 @@
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `id` | slug | ✓ | 世界内唯一门户 ID。 |
-| `entity` | slug | ✓ | 场景内承载扩展的节点名。 |
+| `entity` | slug | ✓ | 场景内承载扩展的节点名；该节点的世界变换即门户在源世界中的位置与朝向（§5.5）。 |
 | `title` | string | ○ | 预览卡标题。 |
 | `target` | object | ✓ | `{url: https://.../world.json, sha256?}`；`sha256` 为目标 bundle 摘要（内容寻址/降级预览用）。 |
-| `anchor` | object | ✓ | `{spawnNode, position:[x,y,z], rotationY?}`；映射目标世界出生点。 |
+| `anchor` | object | ✓ | `{spawnNode, position:[x,y,z], rotationY?}`；**目标世界**中的建议落点，映射目标世界出生点（§5.5、§6.4）。 |
 | `handoff` | enum | ✓ | `same-instance` / `cross-instance` / `new-session`（§6.3）。 |
 | `policy` | object | ✓ | `{confirm:"always"\|"once"\|"never", carry:["avatar"\|"inventory"\|"sessionState"], allowGuests:bool, prefetch:"none"\|"gaze"\|"proximity"\|"eager", maxPrefetchBytes?}`。 |
 | `version` | `"0.1"` | ✓ | 门户扩展版本；未知版本按装饰物处理。 |
 | `preview` | object | ○ | `{image:"preview/*.webp", sha256}`；图像 ≤256 KiB，建议 512×288。 |
+
+### 5.5 坐标、朝向与门户位置（ADR-15）
+
+- **坐标**：位置单位为米，采用 glTF 坐标系（右手系，+Y 向上）。
+- **朝向**：`rotationY` 单位为度，表示绕 +Y 的右手旋转。0 度时主体面朝 +Z；角度 θ 的水平前向为 `(sin θ, 0, cos θ)`，即 90 → +X、180 → −Z、−90 → −X。适用于 `spawn`、`portals[].anchor` 与 `/portal/arrive` 返回的 `spawn`。
+- **由节点提供出生姿态时**：前向 = 节点世界旋转作用于 +Z，再投影到水平面。glTF 相机沿局部 −Z 观察，因此把相机放到出生姿态时需额外旋转半圈，或显式设置注视目标。
+- **门户位置**：门户在源世界的位置是 `entity` 所指节点的世界变换。`anchor` 只是**目标世界**中的建议落点；读者 MUST NOT 用 `anchor` 定位源世界中的门户。
 
 ---
 

@@ -1,7 +1,7 @@
 # P0 implementation status (2026-11-07)
 
 > Scope: **P0-1** (two worlds + runtime), **P0-2** (real two-node HTTPS handshake + hardening), **P0-3** (unified conformance report), **P0-4** (external reproduction runbook; external run still pending).
-> P0 acceptance (external reproduction + LAN/public performance evidence) is **not** met; G0 remains un-granted, target **2027-01-25**. Engineering implementation is complete; see [`p0-rc.md`](p0-rc.md) for the RC/validation split. Candidate tag: `p0-rc4` (runtime baseline `854f114`; tooling-only delta).
+> P0 acceptance (external reproduction + LAN/public performance evidence) is **not** met; G0 remains un-granted, target **2027-01-25**. Engineering implementation is complete; see [`p0-rc.md`](p0-rc.md) for the RC/validation split. Candidate: `p0-rc5` (runtime baseline `f8d19a0`; tag not yet created).
 > Chinese: [`../p0-status.md`](../p0-status.md)
 
 ## What is implemented
@@ -45,19 +45,19 @@ Full external runbook: [`reproduce-p0.md`](reproduce-p0.md).
 | **Engineering: complete** | P0-1…P0-4 tools implemented; CI green; mock/live layered suites pass |
 | **G0 acceptance: not granted** | missing external reproduction; LAN/public performance profiles not measured; cold-start evidence is loopback only |
 
-## Results (2026-11-07, local)
+## Results (`p0-rc5` candidate at `f8d19a0`, 2026-12-24, local)
 
 | Suite | Result | Layer |
 |---|---|---|
 | `pnpm test:p0` | **44/44** (2 worlds × 22) | mock |
 | `live-conformance` | **12/12** | live (strict CA) |
 | `node-hardening` | **5/5** (rate limit, session quota, room-full, private, key rotation) | live |
-| `e2e-p0 --live` | **15/15** (10 jumps + rollback + gesture + room-full + budget + whitelist) | live browser |
+| `e2e-p0 --live` | **16/16** (10 jumps + spawn/door pose + rollback + gesture + room-full + budget + whitelist) | live browser |
 | Unified report | PASS | mock + live, separately labelled |
-| Performance (headed, Metal, sampled, strict) | cold p50 **2.48 s** / p95 **3.44 s**; warm p50 **51 ms** / p95 **141 ms**; restart recovery PASS | loopback, N=10 cold / 20 warm |
-| Performance (headless SwiftShader, sampled, strict) | cold p50 **4.86 s** / p95 **5.02 s** → **strict FAIL**; warm p50 **502 ms** / p95 **639 ms**; restart recovery PASS | loopback, N=10 cold / 20 warm |
+| Performance (headed, Metal, sampled, strict) | cold p50 **0.24 s** / p95 **0.25 s**; warm p50 **47 ms** / p95 **62 ms**; strict PASS; restart recovery PASS | loopback, N=10 cold / 20 warm |
+| Performance (headless SwiftShader, sampled, strict) | cold p50 **2.50 s** / p95 **2.65 s**; warm p50 **292 ms** / p95 **492 ms**; strict PASS; restart recovery PASS | loopback, N=10 cold / 20 warm |
 
-Cold sampling uses a **fresh browser process per sample**; warm uses one page and the real portal UI. **`--strict` exits non-zero on budget/restart failure**: headed loopback passes; headless loopback fails the 5 s cold gate (5.02 s). LAN/public profiles are **not measured**; they require `P0_PERF_REMOTE=1` with a real non-loopback deployment and are validated (public rejects private/loopback hosts). Baseline: `fixtures/p0/perf-baseline.json`; harness: `pnpm perf:p0 --strict`.
+Cold sampling uses a **fresh browser process per sample**; warm uses one page and the real portal UI. **`--strict` exits non-zero on budget/restart failure**: headed and headless loopback both pass on this machine; the change from the 2026-11-07 figures is environmental, see [`p0-rc.md`](p0-rc.md) §2. LAN/public profiles are **not measured**; they require `P0_PERF_REMOTE=1` with a real non-loopback deployment and are validated (public rejects private/loopback hosts). Historical baseline (2026-11-07): `fixtures/p0/perf-baseline.json`; harness: `pnpm perf:p0 --strict`.
 
 ## Coverage: mock vs live
 

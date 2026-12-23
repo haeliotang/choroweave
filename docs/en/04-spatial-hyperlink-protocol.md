@@ -1,6 +1,6 @@
 # choroweave Spatial Hyperlink Protocol (SHP) v0.1 Draft
 
-> Status: **v0.1 release candidate** (candidate freeze at `p0-rc4` / runtime `854f114`; final freeze only after external validation) · Specification license: CC-BY-4.0 · Implementation: apps/runtime AGPL-3.0-or-later; schemas/conformance suite Apache-2.0
+> Status: **v0.1 release candidate** (candidate freeze at `p0-rc5` (tag not yet created) / runtime `f8d19a0`; final freeze only after external validation) · Specification license: CC-BY-4.0 · Implementation: apps/runtime AGPL-3.0-or-later; schemas/conformance suite Apache-2.0
 > Scope: world manifest (`world.json`), world addressing and node discovery, the `CHW_portal` extension, the traversal handshake, trust/signature, prefetch budget, visitor identity and gates, version compatibility, and the conformance test list.
 > Companions: [`02-tech-selection.md`](02-tech-selection.md) (ADR-01…14), [`03-architecture.md`](03-architecture.md) (runtime and node implementation), [`research/`](research/) (evidence).
 > Alignment targets: **MSF "Web of Worlds"** (*pages become places, links become portals*) and the **X3D 4.1 WoW Profile**'s `Anchor` (3D hyperlinks) and `Inline` (external scenes); SHP supplies only what they leave undefined: **handshake, trust, prefetch, rollback**. Verified as of 2026-11: OMI has no portal extension (`OMI_link` is archived, `OMI_spawn_point` is still Stage 1), and glTF has no ratified spatial-link extension (A).
@@ -119,7 +119,7 @@ Discovery procedure: URL → take scheme+host → fetch `/.well-known/weave-node
 | `updatedAt` | date-time | ○ | Most recent revision. |
 | `protocol` | `{name:"SHP", version:"0.1"}` | ✓ | The SHP version implemented by this world. |
 | `entry` | object | ✓ | `{scene, format:"gltf-2.0", interactivity:"KHR_interactivity", sha256?}`; `scene` is a bundle-relative path (`scene/*.glb`), and `sha256` appears only after the build completes. |
-| `spawn` | object | ✓ | `{node, position:[x,y,z], rotationY?}`; `node` maps to the `OMI_spawn_point` node name. |
+| `spawn` | object | ✓ | `{node, position:[x,y,z], rotationY?}`; `node` maps to the `OMI_spawn_point` node name; facing convention in §5.5. |
 | `assets` | array | ✓ | External asset manifest (§5.2); may be an empty array. |
 | `capabilities` | object | ✓ | Capability declaration (§5.3). |
 | `portals` | array | ○ | Portal manifest (§5.4); must correspond one-to-one with `CHW_portal` in the scene. |
@@ -157,14 +157,21 @@ Discovery procedure: URL → take scheme+host → fetch `/.well-known/weave-node
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `id` | slug | ✓ | Unique portal ID within the world. |
-| `entity` | slug | ✓ | Name of the node in the scene that carries the extension. |
+| `entity` | slug | ✓ | Name of the node in the scene that carries the extension; its world transform is the portal's pose in the source world (§5.5). |
 | `title` | string | ○ | Preview card title. |
 | `target` | object | ✓ | `{url: https://.../world.json, sha256?}`; `sha256` is the target bundle digest (for content addressing / degraded previews). |
-| `anchor` | object | ✓ | `{spawnNode, position:[x,y,z], rotationY?}`; maps the target world's spawn point. |
+| `anchor` | object | ✓ | `{spawnNode, position:[x,y,z], rotationY?}`; suggested landing pose in the **target** world, mapping its spawn point (§5.5, §6.4). |
 | `handoff` | enum | ✓ | `same-instance` / `cross-instance` / `new-session` (§6.3). |
 | `policy` | object | ✓ | `{confirm:"always"\|"once"\|"never", carry:["avatar"\|"inventory"\|"sessionState"], allowGuests:bool, prefetch:"none"\|"gaze"\|"proximity"\|"eager", maxPrefetchBytes?}`. |
 | `version` | `"0.1"` | ✓ | Portal extension version; unknown versions are treated as decoration. |
 | `preview` | object | ○ | `{image:"preview/*.webp", sha256}`; image ≤256 KiB, 512×288 recommended. |
+
+### 5.5 Coordinates, facing and portal pose (ADR-15)
+
+- **Coordinates**: positions are in metres in the glTF coordinate system (right-handed, +Y up).
+- **Facing**: `rotationY` is in degrees, a right-handed rotation about +Y. At 0 the subject faces +Z; at angle θ its horizontal forward is `(sin θ, 0, cos θ)`, so 90 → +X, 180 → −Z, −90 → −X. This applies to `spawn`, `portals[].anchor` and the `spawn` returned by `/portal/arrive`.
+- **When a node supplies the spawn pose**: forward is the node's world rotation applied to +Z, projected onto the horizontal plane. glTF cameras look along local −Z, so a camera placed at a spawn pose needs an extra half turn, or an explicit look-at target.
+- **Portal pose**: a portal's location in the source world is the world transform of the node named by `entity`. `anchor` is only a suggested landing pose in the **target** world; readers MUST NOT use `anchor` to locate the portal in the source world.
 
 ---
 
