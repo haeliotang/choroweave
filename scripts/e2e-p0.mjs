@@ -115,7 +115,7 @@ try {
   attach(page);
 
   const started = Date.now();
-  await page.goto(`${BASE}?live=${LIVE ? 1 : 0}`, { waitUntil: "load", timeout: 25000 });
+  await page.goto(`${BASE}${LIVE ? "?live=1" : ""}`, { waitUntil: "load", timeout: 25000 });
   await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 25000 });
   report.coldStartMs = Date.now() - started;
   console.log(`boot (${report.mode}): ${report.coldStartMs}ms`);
