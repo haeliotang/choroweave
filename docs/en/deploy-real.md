@@ -2,7 +2,7 @@
 
 > Scope: how to run the P0 two-node handshake on real hosts and feed the result into the G0 evidence bundle.
 > English-first. Chinese: [`../deploy-real.md`](../deploy-real.md)
-> Current candidate: `p0-rc5` (tag not yet created); runtime `f8d19a0`. **RC5 is fixture-bound** — see §4 before promising public results.
+> Current candidate: `p0-rc5`; runtime `f8d19a0`. **RC5 is fixture-bound** — see §4 before promising public results.
 
 ## 1. Topology
 

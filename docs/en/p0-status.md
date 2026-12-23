@@ -1,7 +1,7 @@
 # P0 implementation status (2026-11-07)
 
 > Scope: **P0-1** (two worlds + runtime), **P0-2** (real two-node HTTPS handshake + hardening), **P0-3** (unified conformance report), **P0-4** (external reproduction runbook; external run still pending).
-> P0 acceptance (external reproduction + LAN/public performance evidence) is **not** met; G0 remains un-granted, target **2027-01-25**. Engineering implementation is complete; see [`p0-rc.md`](p0-rc.md) for the RC/validation split. Candidate: `p0-rc5` (runtime baseline `f8d19a0`; tag not yet created).
+> P0 acceptance (external reproduction + LAN/public performance evidence) is **not** met; G0 remains un-granted, target **2027-01-25**. Engineering implementation is complete; see [`p0-rc.md`](p0-rc.md) for the RC/validation split. Candidate tag: `p0-rc5` (runtime baseline `f8d19a0`).
 > Chinese: [`../p0-status.md`](../p0-status.md)
 
 ## What is implemented

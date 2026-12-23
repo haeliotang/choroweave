@@ -1,6 +1,6 @@
 # P0 release candidate & external validation (2026-11-07)
 
-> **Runtime baseline:** `f8d19a0` (2026-12-24, ADR-15). **RC candidate:** `p0-rc5`, **tag not yet created**. It supersedes `p0-rc4` (baseline `854f114`) because [ADR-15](../decisions/ADR-0015-portal-anchor-and-spawn-facing.md) changed the viewer, the P0 worlds and schema descriptions. Once tagged, verify that `git diff f8d19a0..p0-rc5 -- apps packages scripts/serve-node.mjs scripts/tls-fixture.mjs worlds schemas` is empty; `p0-rc4` and earlier tags remain historical RCs.
+> **Runtime baseline:** `f8d19a0` (2026-12-24, ADR-15). **RC tag:** `p0-rc5` (points to `0a01a55`). It supersedes `p0-rc4` (baseline `854f114`) because [ADR-15](../decisions/ADR-0015-portal-anchor-and-spawn-facing.md) changed the viewer, the P0 worlds and schema descriptions. Verify that `git diff f8d19a0..p0-rc5 -- apps packages scripts/serve-node.mjs scripts/tls-fixture.mjs worlds schemas` is empty; `p0-rc4` and earlier tags remain historical RCs.
 > **SHP v0.1:** candidate freeze — **not final** until external validation completes.
 > G0: **not granted**. Target date **2027-01-25**.
 > Chinese: [`../p0-rc.md`](../p0-rc.md)
@@ -9,7 +9,7 @@
 
 | Status | Meaning |
 |---|---|
-| **Engineering: complete** | P0-1…P0-4 implementation and tooling done; mock/live suites pass locally; CI has not run on rc5 (not pushed) |
+| **Engineering: complete** | P0-1…P0-4 implementation and tooling done; mock/live suites pass; [CI green](https://github.com/haeliotang/choroweave/actions/runs/51425238380) (tested `998904e`, identical in content to the tag) |
 | **RC: candidate** | runtime baseline frozen at `f8d19a0`; no new features before external feedback |
 | **G0 acceptance: not granted** | external reproduction pending; LAN/public performance profiles pending |
 

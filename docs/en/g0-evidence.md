@@ -7,9 +7,9 @@
 
 | Field | Value |
 |---|---|
-| RC tag | `p0-rc5` (candidate, tag not yet created) |
+| RC tag | `p0-rc5` |
 | Runtime baseline | `f8d19a0` |
-| Tag commit | `<fill in after tagging>` (runtime diff vs `f8d19a0` must be empty) |
+| Tag commit | `0a01a55` (merge commit of PR #3; runtime diff vs `f8d19a0` must be empty) |
 | Evidence commit | `<commit containing this bundle>` |
 | Rule | If runtime files changed, a new RC tag and a full re-run are required |
 
@@ -90,6 +90,6 @@ Rules:
 
 ## RC5 record (appended 2026-12-24)
 
-- Candidate `p0-rc5` uses runtime baseline `f8d19a0` and supersedes `p0-rc4`; the tag is not yet created and no external validation has run.
+- Candidate `p0-rc5` uses runtime baseline `f8d19a0` and supersedes `p0-rc4`; the tag points to `0a01a55`. No external validation has run.
 - Reason: ADR-15 changed the viewer, the P0 worlds and schema descriptions.
 - G0 evidence must bind to `p0-rc5`; evidence from `p0-rc4` and earlier is historical only and must not be reused.
