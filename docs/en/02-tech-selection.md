@@ -34,6 +34,7 @@ The choroweave technical path compresses into 12 decisions. If you read only one
 | ADR-12 | Licensing: **code Apache-2.0 / specification CC-BY-4.0 / example assets CC0-CC-BY** (licensing portion superseded by ADR-14); the **conformance suite** is the governance core | Protocol adoption depends on free commercial use + verifiability (C) | High |
 | ADR-13 | Architecture principle: **Web-native at the surface, Rust-native at the core**; Rust owns protocol/verification/deterministic compilation/spatial compute, TS owns the Web runtime and Agent adapters; P0 frozen, Rust introduced after G0 | One authoritative protocol semantics + cross-language test vectors; the browser remains the primary runtime ([full ADR](../decisions/ADR-0013-rust-core-web-native-runtime.md)) | High (post-G0) |
 | ADR-14 | Layered licensing: applications/runtime/node/scripts **AGPL-3.0-or-later**, schemas/conformance suite/fixtures **Apache-2.0**, docs **CC-BY-4.0**, brand **LicenseRef-Inceptless-Brand**; DCO replaced by CLA | Prevents closed-source wrapping/hosted free-riding while keeping the protocol independently implementable (Inceptless 2026-11-10 #19; [full ADR](../decisions/ADR-0014-license-layer-split.md)) | High |
+| ADR-15 | Portal `anchor` = **landing pose in the target world**; the portal's own pose comes from the `entity` node; `rotationY` 0 faces **+Z**, right-handed about +Y | glTF 2.0 asset front is +Z (A); the signed example already follows this ([full ADR](../decisions/ADR-0015-portal-anchor-and-spawn-facing.md)) | High |
 
 ---
 

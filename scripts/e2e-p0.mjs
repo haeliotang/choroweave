@@ -62,8 +62,21 @@ async function waitNodes() {
   return false;
 }
 
+/** Door pose read straight from the world's GLB: node named by portals[0].entity. */
+function doorPose(id) {
+  const dir = join(ROOT, "worlds", id);
+  const { entity } = JSON.parse(readFileSync(join(dir, "world.json"), "utf8")).portals[0];
+  const glb = readFileSync(join(dir, "scene/world.glb"));
+  const gltf = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString("utf8"));
+  const node = gltf.nodes.find((n) => n.name === entity && n.extensions?.CHW_portal);
+  if (!node) throw new Error(`${id}: no CHW_portal node named ${entity}`);
+  const [x, y, z, w] = node.rotation ?? [0, 0, 0, 1];
+  // Quaternion applied to +Z.
+  return { position: node.translation ?? [0, 0, 0], forward: [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)] };
+}
+
 let browser = null;
-const report = { mode: LIVE ? "live" : "fixture", coldStartMs: null, jumps: [], p50: null, p95: null, rollback: null, liveChecks: null, gesture: null, roomFull: null, errors: [] };
+const report = { mode: LIVE ? "live" : "fixture", coldStartMs: null, jumps: [], pose: [], p50: null, p95: null, rollback: null, liveChecks: null, gesture: null, roomFull: null, errors: [] };
 let failed = 0;
 
 try {
@@ -107,8 +120,34 @@ try {
   report.coldStartMs = Date.now() - started;
   console.log(`boot (${report.mode}): ${report.coldStartMs}ms`);
 
+  // SHP §5.5 / ADR-15: spawn faces the door, no prompt at spawn, prompt in front of the door.
+  async function checkPose(worldUrl) {
+    const id = worldUrl.includes("pixel-rooftop") ? "pixel-rooftop" : "neon-alley";
+    const door = doorPose(id);
+    const read = () => page.evaluate(() => ({ ...window.__P0__.cameraPose(), near: window.__P0__.status().nearPortal }));
+    const spawn = await read();
+    await page.evaluate(() => window.__P0__.teleportToPortal());
+    const atDoor = await read();
+    const flat = ([x, , z]) => { const l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+    const sub = (a, b) => a.map((v, i) => v - b[i]);
+    const facing = dot(flat(spawn.forward), flat(sub(door.position, spawn.position)));
+    const offset = sub(atDoor.position, door.position);
+    const result = {
+      world: id,
+      facesDoor: facing > 0.9,
+      quietAtSpawn: spawn.near === false,
+      promptAtDoor: atDoor.near === true && Math.hypot(offset[0], offset[2]) < 2 && dot(flat(offset), flat(door.forward)) > 0.9,
+    };
+    result.ok = result.facesDoor && result.quietAtSpawn && result.promptAtDoor;
+    if (!result.ok) failed++;
+    report.pose.push(result);
+    console.log(`pose ${id}: ${result.ok ? "PASS" : "FAIL"} facesDoor=${result.facesDoor} quietAtSpawn=${result.quietAtSpawn} promptAtDoor=${result.promptAtDoor}`);
+  }
+
   async function jump(n) {
     const before = await page.evaluate(() => window.__P0__.status());
+    if (n <= 2) await checkPose(before.world);
     await page.evaluate(() => window.__P0__.teleportToPortal());
     await page.waitForFunction(() => window.__P0__.status().nearPortal === true, null, { timeout: 5000 });
     await page.keyboard.press("KeyE");

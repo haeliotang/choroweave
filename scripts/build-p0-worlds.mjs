@@ -36,7 +36,8 @@ const WORLD_B = {
   description: "Hand-built P0 alley: wet floor, neon signs, awnings, return door to Pixel Rooftop.",
 };
 
-/** @typedef {{name:string,size:[number,number,number],pos:[number,number,number],color:[number,number,number],emissive?:[number,number,number],metallic?:number,roughness?:number}} Box */
+/** @typedef {{name:string,size:[number,number,number],pos:[number,number,number],color:[number,number,number],emissive?:[number,number,number],metallic?:number,roughness?:number,node?:{translation:[number,number,number],rotationY:number}}} Box */
+// `pos` is baked into the vertices; `node` (portal doors) is written as the glTF node transform.
 
 function box(name, size, pos, color, opts = {}) {
   return { name, size, pos, color, ...opts };
@@ -51,7 +52,7 @@ const ROOFTOP_BOXES = [
   box("parapet_north_left", [4.2, 1.2, 0.25], [-2.9, 0.6, -5], [0.16, 0.15, 0.15], { roughness: 0.9 }),
   box("parapet_north_right", [4.2, 1.2, 0.25], [2.9, 0.6, -5], [0.16, 0.15, 0.15], { roughness: 0.9 }),
   box("door_frame", [1.9, 2.3, 0.18], [0, 1.15, -4.95], [0.35, 0.08, 0.1], { emissive: [0.9, 0.08, 0.12], roughness: 0.4 }),
-  box("door_glow", [1.5, 1.95, 0.06], [0, 1.1, -4.9], [0.05, 0.9, 1], { emissive: [0.05, 0.75, 1], roughness: 0.2 }),
+  box("neon_door", [1.5, 1.95, 0.06], [0, 1.1, 0], [0.05, 0.9, 1], { emissive: [0.05, 0.75, 1], roughness: 0.2, node: { translation: [0, 0, -4.9], rotationY: 0 } }),
   box("table_top", [1.4, 0.1, 0.8], [0, 0.72, 0], [0.55, 0.34, 0.18], { roughness: 0.7 }),
   box("table_leg_a", [0.08, 0.7, 0.08], [-0.6, 0.35, -0.3], [0.3, 0.18, 0.1]),
   box("table_leg_b", [0.08, 0.7, 0.08], [0.6, 0.35, -0.3], [0.3, 0.18, 0.1]),
@@ -68,7 +69,7 @@ const ALLEY_BOXES = [
   box("wall_east", [0.3, 3.6, 14], [3, 1.8, 0], [0.15, 0.15, 0.18], { roughness: 0.85 }),
   box("wall_warm_brick", [6, 3.6, 0.3], [0, 1.8, -7], [0.24, 0.16, 0.13], { roughness: 0.9 }),
   box("return_frame", [1.9, 2.3, 0.18], [0, 1.15, 6.85], [0.35, 0.08, 0.1], { emissive: [0.9, 0.08, 0.12] }),
-  box("return_glow", [1.5, 1.95, 0.06], [0, 1.1, 6.8], [0.05, 0.9, 1], { emissive: [0.05, 0.75, 1] }),
+  box("neon_door", [1.5, 1.95, 0.06], [0, 1.1, 0], [0.05, 0.9, 1], { emissive: [0.05, 0.75, 1], node: { translation: [0, 0, 6.8], rotationY: 180 } }),
   box("neon_pink", [3.2, 0.28, 0.08], [-1.3, 2.6, -6.8], [1, 0.15, 0.7], { emissive: [1, 0.1, 0.6] }),
   box("neon_cyan", [0.08, 2.6, 0.28], [2.7, 1.8, -3.5], [0.1, 0.9, 1], { emissive: [0.05, 0.8, 1] }),
   box("awning_left", [1.8, 0.12, 3.2], [-2.1, 2.4, -2.2], [0.35, 0.05, 0.1], { roughness: 0.6 }),
@@ -80,7 +81,18 @@ const ALLEY_BOXES = [
 
 // ---------------------------------------------------------------- glTF writer
 
-function writeGlb(file, boxes) {
+function yawQuaternion(degrees) {
+  const half = (degrees * Math.PI) / 360;
+  const round = (v) => Number(v.toFixed(9)) + 0;
+  return [0, round(Math.sin(half)), 0, round(Math.cos(half))];
+}
+
+/** `CHW_portal` mirrors world.json.portals[] minus id/entity/title/preview (SHP §6.1). */
+function portalExtension({ version, target, anchor, handoff, policy }) {
+  return { version, target, anchor, handoff, policy };
+}
+
+function writeGlb(file, boxes, portals) {
   const bin = [];
   let offset = 0;
   const bufferViews = [];
@@ -162,12 +174,20 @@ function writeGlb(file, boxes) {
     const matIndex = materials.length - 1;
 
     meshes.push({ name: b.name, primitives: [{ attributes: { POSITION: posAccessor, NORMAL: normAccessor }, indices: idxAccessor, material: matIndex }] });
-    nodes.push({ name: b.name, mesh: meshes.length - 1 });
+    const node = { name: b.name, mesh: meshes.length - 1 };
+    if (b.node) {
+      node.translation = b.node.translation;
+      node.rotation = yawQuaternion(b.node.rotationY);
+    }
+    const portal = portals.find((p) => p.entity === b.name);
+    if (portal) node.extensions = { CHW_portal: portalExtension(portal) };
+    nodes.push(node);
   }
 
   const binBuffer = Buffer.concat(bin);
   const gltf = {
     asset: { version: "2.0", generator: "choroweave-p0-world-builder" },
+    extensionsUsed: ["CHW_portal"],
     scene: 0,
     scenes: [{ name: "world", nodes: nodes.map((_, i) => i) }],
     nodes,
@@ -198,7 +218,7 @@ function writeGlb(file, boxes) {
   writeFileSync(file, Buffer.concat([header, jsonHeader, jsonChunk, binHeader, binChunk]));
 }
 
-function manifest(world, { portalId, portalTitle, targetUrl, anchorPos, spawnPos, syncWhitelist, triangles }) {
+function manifest(world, { portalId, portalTitle, targetUrl, landing, spawn, syncWhitelist, triangles }) {
   return {
     schemaVersion: "0.1",
     id: world.canonicalUrl,
@@ -210,7 +230,7 @@ function manifest(world, { portalId, portalTitle, targetUrl, anchorPos, spawnPos
     updatedAt: "2026-11-07T00:00:00Z",
     protocol: { name: "SHP", version: "0.1" },
     entry: { scene: "scene/world.glb", format: "gltf-2.0", interactivity: "KHR_interactivity" },
-    spawn: { node: "spawn_default", position: spawnPos, rotationY: 180 },
+    spawn: { node: "spawn_default", ...spawn },
     assets: [],
     capabilities: {
       interactivity: { extension: "KHR_interactivity" },
@@ -226,7 +246,7 @@ function manifest(world, { portalId, portalTitle, targetUrl, anchorPos, spawnPos
         entity: "neon_door",
         title: portalTitle,
         target: { url: targetUrl },
-        anchor: { spawnNode: "spawn_default", position: anchorPos, rotationY: 180 },
+        anchor: { spawnNode: "spawn_default", ...landing },
         handoff: "cross-instance",
         policy: { confirm: "once", carry: ["avatar"], allowGuests: true, prefetch: "proximity", maxPrefetchBytes: 8388608 },
         version: "0.1",
@@ -239,23 +259,17 @@ function manifest(world, { portalId, portalTitle, targetUrl, anchorPos, spawnPos
   };
 }
 
-function main() {
-  for (const [w, boxes] of [
-    [WORLD_A, ROOFTOP_BOXES],
-    [WORLD_B, ALLEY_BOXES],
-  ]) {
-    const dir = join(WORLDS, w.id);
-    mkdirSync(join(dir, "scene"), { recursive: true });
-    writeGlb(join(dir, "scene", "world.glb"), boxes);
-    console.log(`built ${w.id}: ${boxes.length} boxes -> scene/world.glb`);
-  }
+// Facing convention (SHP §5.5): rotationY 0 faces +Z, 180 faces -Z. Each spawn faces its world's door.
+const ROOFTOP_SPAWN = { position: [0, 0, 3.8], rotationY: 180 };
+const ALLEY_SPAWN = { position: [0, 0, -5.2], rotationY: 0 };
 
+function main() {
   const rooftop = manifest(WORLD_A, {
     portalId: "door_to_neon_alley",
     portalTitle: "Neon Alley",
     targetUrl: WORLD_B.canonicalUrl,
-    anchorPos: [0, 1.1, -4.7],
-    spawnPos: [0, 0, 3.8],
+    landing: ALLEY_SPAWN,
+    spawn: ROOFTOP_SPAWN,
     syncWhitelist: ["/nodes/{radio}/translation", "/nodes/{radio}/rotation", "/extensions/CHW_logic/props/lightsOn"],
     triangles: 12000,
   });
@@ -263,11 +277,21 @@ function main() {
     portalId: "door_to_rooftop",
     portalTitle: "Pixel Rooftop",
     targetUrl: WORLD_A.canonicalUrl,
-    anchorPos: [0, 1.1, 6.6],
-    spawnPos: [0, 0, -5.2],
+    landing: ROOFTOP_SPAWN,
+    spawn: ALLEY_SPAWN,
     syncWhitelist: ["/nodes/{crate_a}/translation", "/extensions/CHW_logic/props/neonOn"],
     triangles: 14000,
   });
+
+  for (const [w, boxes, doc] of [
+    [WORLD_A, ROOFTOP_BOXES, rooftop],
+    [WORLD_B, ALLEY_BOXES, alley],
+  ]) {
+    const dir = join(WORLDS, w.id);
+    mkdirSync(join(dir, "scene"), { recursive: true });
+    writeGlb(join(dir, "scene", "world.glb"), boxes, doc.portals);
+    console.log(`built ${w.id}: ${boxes.length} boxes -> scene/world.glb`);
+  }
 
   writeFileSync(join(WORLDS, WORLD_A.id, "world.json"), JSON.stringify(rooftop, null, 2) + "\n");
   writeFileSync(join(WORLDS, WORLD_B.id, "world.json"), JSON.stringify(alley, null, 2) + "\n");

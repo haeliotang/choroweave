@@ -120,7 +120,7 @@
 | `updatedAt` | date-time | ○ | 最近修订。 |
 | `protocol` | `{name:"SHP", version:"0.1"}` | ✓ | 本世界实现的 SHP 版本。 |
 | `entry` | object | ✓ | `{scene, format:"gltf-2.0", interactivity:"KHR_interactivity", sha256?}`；`scene` 为 bundle 内相对路径（`scene/*.glb`），`sha256` 仅在构建完成后出现。 |
-| `spawn` | object | ✓ | `{node, position:[x,y,z], rotationY?}`；`node` 映射 `OMI_spawn_point` 节点名。 |
+| `spawn` | object | ✓ | `{node, position:[x,y,z], rotationY?}`；`node` 映射 `OMI_spawn_point` 节点名；朝向约定见 §5.5。 |
 | `assets` | array | ✓ | 外部资产清单（§5.2），可为空数组。 |
 | `capabilities` | object | ✓ | 能力声明（§5.3）。 |
 | `portals` | array | ○ | 门户清单（§5.4），须与场景内 `CHW_portal` 一一对应。 |
@@ -158,14 +158,21 @@
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `id` | slug | ✓ | 世界内唯一门户 ID。 |
-| `entity` | slug | ✓ | 场景内承载扩展的节点名。 |
+| `entity` | slug | ✓ | 场景内承载扩展的节点名；该节点的世界变换即门户在源世界中的位置与朝向（§5.5）。 |
 | `title` | string | ○ | 预览卡标题。 |
 | `target` | object | ✓ | `{url: https://.../world.json, sha256?}`；`sha256` 为目标 bundle 摘要（内容寻址/降级预览用）。 |
-| `anchor` | object | ✓ | `{spawnNode, position:[x,y,z], rotationY?}`；映射目标世界出生点。 |
+| `anchor` | object | ✓ | `{spawnNode, position:[x,y,z], rotationY?}`；**目标世界**中的建议落点，映射目标世界出生点（§5.5、§6.4）。 |
 | `handoff` | enum | ✓ | `same-instance` / `cross-instance` / `new-session`（§6.3）。 |
 | `policy` | object | ✓ | `{confirm:"always"\|"once"\|"never", carry:["avatar"\|"inventory"\|"sessionState"], allowGuests:bool, prefetch:"none"\|"gaze"\|"proximity"\|"eager", maxPrefetchBytes?}`。 |
 | `version` | `"0.1"` | ✓ | 门户扩展版本；未知版本按装饰物处理。 |
 | `preview` | object | ○ | `{image:"preview/*.webp", sha256}`；图像 ≤256 KiB，建议 512×288。 |
+
+### 5.5 坐标、朝向与门户位置（ADR-15）
+
+- **坐标**：位置单位为米，采用 glTF 坐标系（右手系，+Y 向上）。
+- **朝向**：`rotationY` 单位为度，表示绕 +Y 的右手旋转。0 度时主体面朝 +Z；角度 θ 的水平前向为 `(sin θ, 0, cos θ)`，即 90 → +X、180 → −Z、−90 → −X。适用于 `spawn`、`portals[].anchor` 与 `/portal/arrive` 返回的 `spawn`。
+- **由节点提供出生姿态时**：前向 = 节点世界旋转作用于 +Z，再投影到水平面。glTF 相机沿局部 −Z 观察，因此把相机放到出生姿态时需额外旋转半圈，或显式设置注视目标。
+- **门户位置**：门户在源世界的位置是 `entity` 所指节点的世界变换。`anchor` 只是**目标世界**中的建议落点；读者 MUST NOT 用 `anchor` 定位源世界中的门户。
 
 ---
 
