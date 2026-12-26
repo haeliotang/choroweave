@@ -1,3 +1,5 @@
 packages:
   - "apps/*"
   - "packages/*"
+# Do not resolve a release younger than three days.
+minimumReleaseAge: 4320

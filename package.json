@@ -21,11 +21,17 @@
     "repro:check": "node scripts/repro-check.mjs",
     "perf:p0": "node scripts/perf-p0.mjs",
     "license:check": "node scripts/check-licenses.mjs",
-    "test:source": "node scripts/source-check.mjs"
+    "test:source": "node scripts/source-check.mjs",
+    "test:crypto": "pnpm --filter @choroweave/crypto test && node scripts/shp-vectors.mjs",
+    "identity": "node scripts/identity.mjs",
+    "crypto:gate": "node scripts/crypto-gate.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.65.0",
     "@choroweave/check": "workspace:*"
   },
-  "author": "Inceptless <support@inceptless.com>"
+  "author": "Inceptless <support@inceptless.com>",
+  "engines": {
+    "node": ">=24.8.0"
+  }
 }

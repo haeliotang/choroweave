@@ -1,0 +1,16 @@
+{
+  "name": "@choroweave/crypto",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./node": "./src/node.mjs",
+    "./web": "./src/provider-web.mjs"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=5 test/*.test.mjs"
+  },
+  "license": "Apache-2.0",
+  "author": "Inceptless <support@inceptless.com>"
+}
