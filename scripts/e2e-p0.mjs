@@ -215,7 +215,10 @@ try {
         check(name, replaced > 0 && before.mode === "live" && message.includes(code) && after.world === before.world && posts.length === sent, `${message.slice(0, 90)}; sent: ${to || "nothing"}`);
       }, async (p) => {
         p.on("request", (q) => { if (q.method() === "POST") posts.push(q.url()); });
-        await p.route(pattern, async (route) => { const res = await route.fetch({ ignoreHTTPSErrors: true }).catch(() => null); replaced++; await route.fulfill(change(res ? await res.body() : Buffer.alloc(0))); });
+        await p.route(pattern, async (route) => {
+          replaced++;
+          await route.fulfill(await change(route.request()).catch((err) => ({ status: 500, body: err.message })));
+        });
       });
     }
     const bytesOf = async (name) => Buffer.from((await live.request(live.ORIGINS[name], new URL(live.worldUrl(name)).pathname)).bytes);
@@ -227,12 +230,17 @@ try {
     const at = "https://hana.example:8444/**";
     const forged = (await live.request(live.ORIGINS.hana, "/.well-known/weave-node.json")).json; // correct in every field but the signature
     const flipped = Buffer.from(forged.proof.value, "base64url"); flipped[50] ^= 1; forged.proof.value = flipped.toString("base64url");
-    await hostile("unsigned world refused", "E_WORLD_MISMATCH", `${at}/world.json`, () => json(JSON.stringify(unsigned)));
-    await hostile("modified world refused", "E_WORLD_MISMATCH", `${at}/world.json`, () => json(JSON.stringify({ ...changed, title: "x", proof })));
-    await hostile("modified scene refused", "E_ASSET_MISMATCH", `${at}/world.glb`, () => ({ ...json(scene), contentType: "model/gltf-binary" }));
-    await hostile("descriptor of another node refused", "E_ISSUER", `${at}/weave-node.json`, () => json(descriptorA), { sent: 0 });
-    await hostile("forged descriptor signature refused", "E_SIGNATURE_INVALID", `${at}/weave-node.json`, () => json(canonicalize(forged)), { sent: 0 });
-    await hostile("grant for another world refused", "another world or session", `${at}/arrive/consume`, (body) => json(JSON.stringify({ ...JSON.parse(body), world: "https://hana.example:8444/worlds/other/world.json" })));
+    await hostile("unsigned world refused", "E_WORLD_MISMATCH", `${at}/world.json`, async () => json(JSON.stringify(unsigned)));
+    await hostile("modified world refused", "E_WORLD_MISMATCH", `${at}/world.json`, async () => json(JSON.stringify({ ...changed, title: "x", proof })));
+    await hostile("modified scene refused", "E_ASSET_MISMATCH", `${at}/world.glb`, async () => ({ ...json(scene), contentType: "model/gltf-binary" }));
+    await hostile("descriptor of another node refused", "E_ISSUER", `${at}/weave-node.json`, async () => json(descriptorA), { sent: 0 });
+    await hostile("forged descriptor signature refused", "E_SIGNATURE_INVALID", `${at}/weave-node.json`, async () => json(canonicalize(forged)), { sent: 0 });
+    await hostile("grant for another world refused", "another world or session", `${at}/arrive/consume`, async (request) => {
+      // The node really grants the token; only the world in its answer changes.
+      const real = await live.request(live.ORIGINS.hana, "/arrive/consume", { method: "POST", raw: request.postData() });
+      if (real.status !== 200) throw new Error(`node answered ${real.status}`);
+      return json(JSON.stringify({ ...real.json, world: "https://hana.example:8444/worlds/other/world.json" }));
+    });
 
     // Room-full fallback: new page, B restarted with --room-full, expect single-player entry.
     try {

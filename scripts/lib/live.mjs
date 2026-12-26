@@ -47,6 +47,7 @@ export function request(origin, path, { method = "GET", body, raw, headers = {},
 }
 
 const procs = new Set();
+process.on("exit", () => { for (const p of procs) p.kill("SIGKILL"); }); // also after a crash of the suite
 export function startNode(name, port, args = [], env = {}) {
   const p = spawn(process.execPath, [join(ROOT, "scripts/serve-node.mjs"), "--name", name, "--port", String(port), ...args], { cwd: ROOT, env: { ...process.env, P0_TLS_DIR: TLS, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   p.log = "";
