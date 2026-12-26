@@ -2,6 +2,7 @@
 
 > Audience: a developer who has **never worked on choroweave**. Goal: run the two-node live handshake and report the result, within ~30 minutes. This is the P0-4 gate; G0 is not granted until at least one external reproduction is recorded.
 > Chinese: [`../reproduce-p0.md`](../reproduce-p0.md)
+> **SHP v0.2 (branch `security/pqc-migration`, [ADR-17](../decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)) changes the runtime.** The results and commands on this page describe `p0-rc5`. For the current code see [`VERIFICATION-REPORT.md`](../../security/VERIFICATION-REPORT.md). A new RC is needed before external validation.
 
 ## 1. Preflight (2 min)
 

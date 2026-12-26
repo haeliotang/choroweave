@@ -14,7 +14,7 @@ The architectural goal of choroweave is one sentence: **make every segment of th
 | Layer | Component | External standards depended on | What we build | Related ADR |
 |---|---|---|---|---|
 | **L-Compiler** | Chôra Compiler | glTF 2.0, `KHR_interactivity`, JSON Schema | Nine-stage pipeline, Spatial-DSL, deterministic assembly, validate-and-repair loop | ADR-09 |
-| **L-Protocol** | SHP / WSP | HTTPS, RFC 8615, JCS/Ed25519, glTF extension mechanism | `world.json`, `CHW_*`, entry handshake, capability negotiation, room sync whitelist | ADR-02/05/06/07 |
+| **L-Protocol** | SHP / WSP | HTTPS, RFC 8615, JCS and hybrid signatures ([`09`](09-shp-v0.2-security.md)), glTF extension mechanism | `world.json`, `CHW_*`, entry handshake, capability negotiation, room sync whitelist | ADR-02/05/06/07 |
 | **L-Runtime** | Reference Runtime | Babylon.js 9.x, WebXR, Rapier, Web Audio | Runtime Adapter, behavior-graph host, portal lifecycle, performance governance | ADR-04 |
 | **L-Node** | Node | Node.js, WebSocket, SQLite, static HTTP | Static hosting layout, room service, short-lived token, pure-static degradation | ADR-07 |
 | **L-Tooling** | `weave-check` / CLI | JSON Schema, glTF Validator | Conformance suite, `validate.mjs` repository self-check | ADR-12 |
@@ -189,11 +189,11 @@ pixel-rooftop/
 
 ### 4.2 Fields
 
-The field table, types, requiredness, and semantics **defer solely to [`04 §5`](04-spatial-hyperlink-protocol.md)** and are not copied here, to avoid drift between duplicate definitions. `world.json` top level = **13 required + 5 optional** (`description`/`updatedAt`/`portals`/`bundleDigest`/`signature`). Key points:
+The field table, types, requiredness, and semantics **defer solely to [`04 §5`](04-spatial-hyperlink-protocol.md)** and are not copied here, to avoid drift between duplicate definitions. Signatures and digests follow [`09`](09-shp-v0.2-security.md) since v0.2. Key points:
 
 - `entry.scene` → `scene/*.glb`; `entry.interactivity = "KHR_interactivity"`; `spawn.node` maps to `OMI_spawn_point`.
 - `capabilities.sync.whitelist` uses "named pointers" (`/nodes/{radio}/translation`); on-the-wire deltas use resolved glTF Object Model JSON Pointers.
-- `portals[]` is isomorphic with in-scene `CHW_portal`; `perf.budget` ≤ compiler `budget`; `moderation.rating` ≥ the intent/ISS floor; `signature` is optional (unsigned = degraded to unverified).
+- `portals[]` is isomorphic with in-scene `CHW_portal`; `perf.budget` ≤ compiler `budget`; `moderation.rating` ≥ the intent/ISS floor; `proof` is required in live mode; unsigned worlds are for local authoring only.
 - `CHW_avatar` is enabled at P2 only (declaring avatar format and skeleton conventions); P0-P1 introduces no avatar extensions.
 
 ### 4.3 Integrity and digests
@@ -201,9 +201,9 @@ The field table, types, requiredness, and semantics **defer solely to [`04 §5`]
 | Digest | Computed over | Purpose |
 |---|---|---|
 | `assets[].sha256` | Bytes of a single asset file | Pre-load verification; cache key |
-| `entry.sha256` | `scene/world.glb` | Scene integrity (written after the build) |
-| `bundleDigest` | All files, sorted and concatenated as `sha256  <path>\n` | Whole-bundle attestation, `weave-check --repro` |
-| `signature.value` | JCS bytes of `world.json` minus `signature` | Author commitment (covering portals and asset digests) |
+| `entry.digest` | `scene/world.glb` | Scene integrity (written after the build) |
+| `proof.value` | JCS bytes of `world.json` without `proof.value` | Author commitment (covering portals, scene and asset digests) |
+| descriptor `worlds[].digest` | Exact bytes of `world.json`, SHA-384 | The node's commitment to one version of the world. `bundleDigest` is gone; the planned `weave-check --repro` compares build outputs directly |
 
 ### 4.4 Flagship example: `pixel-rooftop`
 
@@ -217,7 +217,7 @@ The field table, types, requiredness, and semantics **defer solely to [`04 §5`]
 | Budget | 180k triangles / 60 draw calls / 240 MB textures / 6.2 MB first payload (within the XR-Mid tier) |
 | Artifact | The example repo contains only the manifest and the DSL source (`world.json`, `world.dsl.json`, README); glb/audio/WebP are produced by the compiler and are not distributed with the planning repo |
 
-The example's `world.json` is already signed with a demo ed25519 key (the private key is discarded after signing), and `scripts/validate.mjs` verifies the signature — the minimal executable proof that "signatures are machine-readable".
+`signed/` has the example signed with throwaway hybrid keys. `scripts/shp-vectors.mjs` verifies it from its pin.
 
 ---
 
@@ -367,7 +367,7 @@ https://<host>/worlds/<slug>/{scene,assets,preview}/…
 
 | Item | Rule |
 |---|---|
-| Issuance | Issued after a successful `POST /portal/arrive` (or `/session`); signed with the node's ed25519 private key (recommended) or symmetric HMAC (simple to implement but not verifiable across nodes) |
+| Issuance | Issued after a successful `POST /portal/arrive` (or `/session`); v0.2 `/arrive` uses opaque random tokens; a signed session token needs a policy entry first ([ADR-17](../decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)) |
 | Shape | `{v:"0.1", sub, worldId, roomId, disclosure, caps[], spawn, iat, exp, jti}` |
 | Lifetime | **≤120 s**, single use; the token is voided when the room connection drops |
 | Transport | Only in the first WSP `hello` frame; never in the URL, `localStorage`, or cookies |

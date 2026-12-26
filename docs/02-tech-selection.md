@@ -37,6 +37,7 @@ choroweave 的技术路径压缩为 12 条决策。若只读一段：
 | ADR-14 | 许可分层：应用/运行时/节点/脚本 **AGPL-3.0-or-later**，Schema/一致性套件/夹具 **Apache-2.0**，文档 **CC-BY-4.0**，品牌 **LicenseRef-Inceptless-Brand**；DCO 换 CLA | 防止闭源套壳/云服务不回馈，同时保证协议可被独立实现（Inceptless 2026-11-10 #19；[详细 ADR](decisions/ADR-0014-license-layer-split.md)） | 高 |
 | ADR-15 | 门户 `anchor` = **目标世界落点**，门户在源世界的位置取 `entity` 节点；`rotationY` 0 度朝 **+Z**、绕 +Y 右手旋转 | glTF 2.0 资产正面为 +Z（A）；已签名示例按此填写（[详细 ADR](decisions/ADR-0015-portal-anchor-and-spawn-facing.md)） | 高 |
 | ADR-16 | 落点优先级：`arrive` 响应的 `spawn` > `anchor.spawnNode` 点名且目标已声明的出生点（可选）> 目标世界 `spawn`；`anchor` 坐标仅供参考 | 来源世界不可信，纯静态托管也须成立（C）（[详细 ADR](decisions/ADR-0016-landing-precedence.md)） | 中高 |
+| ADR-17 | 密码敏捷性：签名用 **ML-DSA-65 + Ed25519 组合**（RFC 10073），恢复用 **SLH-DSA**，TLS 只接受 X25519MLKEM768；身份是名字 + 密钥日志，不绑定密钥或算法；SHP 升到 0.2 | 审计发现签名可被剥离或自证、算法写死；NIST IR 8547 规定 Ed25519 在 2030 年后弃用（A）（[详细 ADR](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)） | 高 |
 
 ---
 

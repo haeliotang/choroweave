@@ -4,6 +4,7 @@
 > **SHP v0.1:** candidate freeze — **not final** until external validation completes.
 > G0: **not granted**. Target date **2027-01-25**.
 > Chinese: [`../p0-rc.md`](../p0-rc.md)
+> **SHP v0.2 (branch `security/pqc-migration`, [ADR-17](../decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)) changes the runtime.** The results and commands on this page describe `p0-rc5`. For the current code see [`VERIFICATION-REPORT.md`](../../security/VERIFICATION-REPORT.md). A new RC is needed before external validation.
 
 ## 1. Status split
 

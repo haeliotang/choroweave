@@ -3,6 +3,7 @@
 > Scope: **P0-1** (two worlds + runtime), **P0-2** (real two-node HTTPS handshake + hardening), **P0-3** (unified conformance report), **P0-4** (external reproduction runbook; external run still pending).
 > P0 acceptance (external reproduction + LAN/public performance evidence) is **not** met; G0 remains un-granted, target **2027-01-25**. Engineering implementation is complete; see [`p0-rc.md`](p0-rc.md) for the RC/validation split. Candidate tag: `p0-rc5` (runtime baseline `f8d19a0`).
 > Chinese: [`../p0-status.md`](../p0-status.md)
+> **SHP v0.2 (branch `security/pqc-migration`, [ADR-17](../decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)) changes the runtime.** The results and commands on this page describe `p0-rc5`. For the current code see [`VERIFICATION-REPORT.md`](../../security/VERIFICATION-REPORT.md). A new RC is needed before external validation.
 
 ## What is implemented
 

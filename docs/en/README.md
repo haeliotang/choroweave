@@ -9,9 +9,10 @@
 |---|---|
 | [`00-executive-summary.md`](00-executive-summary.md) | Executive summary: timing, path, roadmap, resourcing, KPIs, top risks |
 | [`01-landscape.md`](01-landscape.md) | Open-source landscape: four layers, five gaps, 2026–2028 window |
-| [`02-tech-selection.md`](02-tech-selection.md) | 12 ADRs, decision matrix, deviations from the original vision |
+| [`02-tech-selection.md`](02-tech-selection.md) | 17 ADRs, decision matrix, deviations from the original vision |
 | [`03-architecture.md`](03-architecture.md) | Compiler pipeline, runtime, node, interfaces, performance budgets |
 | [`04-spatial-hyperlink-protocol.md`](04-spatial-hyperlink-protocol.md) | SHP v0.1: `world.json`, `CHW_portal`, traversal handshake, trust |
+| [`09-shp-v0.2-security.md`](09-shp-v0.2-security.md) | SHP v0.2: hybrid signatures, key-independent identity, trust anchors, TLS |
 | [`05-roadmap.md`](05-roadmap.md) | 24-month roadmap (P0–P4), gates, resourcing, KPI dictionary |
 | [`06-mvp-spec.md`](06-mvp-spec.md) | MVP spec, user stories, 20-prompt eval set, acceptance tests |
 | [`07-risks-compliance.md`](07-risks-compliance.md) | Risk register, licensing, security, content governance, compliance |
@@ -32,6 +33,7 @@
 - [`../../schemas/world-manifest.schema.json`](../../schemas/world-manifest.schema.json) — `world.json` JSON Schema.
 - [`../../schemas/spatial-dsl.schema.json`](../../schemas/spatial-dsl.schema.json) — Spatial-DSL JSON Schema.
 - [`../../schemas/implicit-spatial-spec.schema.json`](../../schemas/implicit-spatial-spec.schema.json) — tacitweave ISS contract.
+- [`../../security/`](../../security/) — crypto architecture, policy, threat model, audit and verification report.
 - [`p0-status.md`](p0-status.md) — P0-1/P0-2 verification report (mock vs live, hardening, perf).
 - [`p0-rc.md`](p0-rc.md) — release candidate, G0 acceptance checklist, freeze policy.
 - [`reproduce-p0.md`](reproduce-p0.md) — external reproduction runbook (P0-4 gate).
