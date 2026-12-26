@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         This form records an **external reproduction**. Do not include secrets, private keys or personal data.
-        Target: two nodes, `pixel-rooftop` ↔ `neon-alley`, bidirectional 10/10, `weave-check` 22/22, within 30 minutes.
+        Target: two nodes, `pixel-rooftop` ↔ `neon-alley`, all suites of `docs/en/reproduce-p0.md`, within 30 minutes.
   - type: input
     id: commit
     attributes:
@@ -27,7 +27,7 @@ body:
     attributes:
       label: Overall result
       options:
-        - Fully reproduced (10/10 + 22/22)
+        - "Fully reproduced (REPORT: PASS with 44/44, 25/25, 23/23, 28/28)"
         - Partially reproduced (describe where it stopped)
         - Blocked by documentation gap
         - Blocked by bug

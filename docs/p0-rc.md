@@ -1,6 +1,6 @@
-# P0 Release Candidate 与外部验证（2026-11-07）
+# P0 Release Candidate 与外部验证（2026-12-27）
 
-> **运行时基线：** `ea158ea`（2026-12-26，ADR-17）。**RC tag：** `p0-rc6`，打在准备本页的那次改动的合并提交上，可用 `git rev-parse p0-rc6^{commit}` 查看。它取代 `p0-rc5`（基线 `f8d19a0`），原因是 [ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md) 改了协议、查看器、节点、schema 与已签名的世界。用 `git diff ea158ea..p0-rc6 -- apps packages worlds schemas scripts/serve-node.mjs scripts/tls-fixture.mjs scripts/identity.mjs scripts/lib` 核对，结果必须为空。`p0-rc5` 及更早 tag 保留为历史 RC，其证据不覆盖本版本。
+> **运行时基线：** `ea158ea`（2026-12-26，ADR-17）。**RC tag：** `p0-rc6`，打在准备本页的那次改动的合并提交上，可用 `git rev-parse p0-rc6^{commit}` 查看。它取代 `p0-rc5`（基线 `f8d19a0`），原因是 [ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md) 改了协议、查看器、节点、schema 与已签名的世界。用 `git diff ea158ea..p0-rc6 -- apps packages worlds schemas scripts/serve-node.mjs scripts/tls-fixture.mjs scripts/identity.mjs scripts/lib package.json pnpm-lock.yaml` 核对，结果必须为空。`p0-rc5` 及更早 tag 保留为历史 RC，其证据不覆盖本版本。
 > **SHP v0.2：** 候选冻结——外部验证完成前**不是最终冻结**。它由 [`09`](09-shp-v0.2-security.md) 和 [`04`](04-spatial-hyperlink-protocol.md) 中未被 09 取代的部分组成。
 > G0：**未授予**。目标日期 **2027-01-25**。
 > English (primary): [`en/p0-rc.md`](en/p0-rc.md)
@@ -41,7 +41,7 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 1. 检出 RC tag，记录 commit。
 2. 按 runbook 执行：[`reproduce-p0.md`](reproduce-p0.md)。
 3. 记录：环境（OS/Node/Chrome；Chrome 的 Web Crypto 必须支持 ML-DSA）、各套件通过数、耗时、commit、失败输出。
-4. 性能：运行 `pnpm perf:p0 --strict`（有显示环境时加 `P0_HEADED=1`），记录 N、冷/热 p50/p95、重启恢复。
+4. 性能：运行 `pnpm perf:p0 --strict`（有显示环境时加 `P0_HEADED=1`），记录 N、冷/热 p50/p95、重启恢复。LAN/公网先运行 `P0_PERF_REMOTE=1 P0_PERF_PROFILE=lan P0_URL=... P0_NODE_A_ORIGIN=... P0_NODE_B_ORIGIN=... node scripts/perf-p0.mjs --validate-only`，再去掉 `--validate-only` 重跑（public 拒绝私有/loopback 解析）。
 5. 条件允许时补测 LAN（第二台主机）与公网（部署节点）档案，并标注档案名。
 6. 在跟踪 issue [#1](https://github.com/haeliotang/choroweave/issues/1) 评论，或使用外部复现 issue 表单。
 

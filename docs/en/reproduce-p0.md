@@ -29,6 +29,8 @@ pnpm tls:fixture
 
 > Candidate runtime baseline: `ea158ea` (tag `p0-rc6`). Record the exact commit you test.
 
+On Linux, first set the browser path, for example `export CHROME_PATH=/usr/bin/google-chrome`.
+
 ```bash
 mkdir -p .p0-reports
 pnpm crypto:gate             # crypto and supply-chain rules
@@ -61,7 +63,7 @@ The browser suite builds the live client with the fixture's trust anchors and st
 
 ## 4. Real deployment (LAN / public)
 
-See [`deploy-real.md`](deploy-real.md). These steps have not been run on real hosts yet. A **LAN** run maps the two fixed host names to two hosts. A **public** domain needs a small viewer change and so a new RC, because the viewer opens two fixed worlds.
+See [`deploy-real.md`](deploy-real.md). These steps have not been run on real hosts yet. A **LAN** run needs the fixed host names, ports and identities listed there. A **public** domain needs a small viewer change and so a new RC, because the viewer opens two fixed worlds.
 
 ## 5. Manual inspection (optional, 5 min)
 
@@ -69,6 +71,7 @@ See [`deploy-real.md`](deploy-real.md). These steps have not been run on real ho
 pnpm p0:up
 # In another terminal, with hosts mapping + trusted/pinned certs, or reuse the automated browser args.
 # Client: https://alice.example:8443/
+# needs a curl built with OpenSSL 3.5 or newer; the curl of macOS cannot negotiate X25519MLKEM768
 curl --cacert .p0-tls/ca.crt --resolve alice.example:8443:127.0.0.1 \
   https://alice.example:8443/.well-known/weave-node.json
 ```
@@ -97,4 +100,4 @@ If a command fails, quote the exact command and output — that is the most usef
 | browser E2E can't find Chrome | set `CHROME_PATH=/path/to/chrome` |
 | the test identities in `.p0-tls/` are damaged | `pnpm tls:fixture --reset` creates new ones; then run the suite again |
 
-> The `.example` domains and loopback mapping are test-only exceptions. Production keeps blocking public worlds from resolving to localhost/private ranges (SSRF / DNS rebinding).
+> The `.example` names and the loopback mapping are for tests only. The client refuses IP addresses and local host names in world URLs, but it does not check which address a public name resolves to (RR-12 in [`RESIDUAL-RISKS.md`](../../security/RESIDUAL-RISKS.md)).

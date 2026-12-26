@@ -29,6 +29,8 @@ pnpm tls:fixture
 
 > 候选运行时基线：`ea158ea`（tag `p0-rc6`）。请记录实际测试的 commit。
 
+在 Linux 上先设置浏览器路径，例如 `export CHROME_PATH=/usr/bin/google-chrome`。
+
 ```bash
 mkdir -p .p0-reports
 pnpm crypto:gate             # 密码与供应链规则
@@ -61,7 +63,7 @@ pnpm perf:p0 --strict        # 采样冷/热切换与目标重启恢复；超预
 
 ## 4. 真实部署（LAN / 公网）
 
-见 [`deploy-real.md`](deploy-real.md)。这些步骤还没有在真实主机上运行过。**LAN** 验证把两个固定主机名映射到两台主机；**公网** 域名需要对查看器做小改动，因而需要新 RC，因为查看器打开的是两个固定世界。
+见 [`deploy-real.md`](deploy-real.md)。这些步骤还没有在真实主机上运行过。**LAN** 验证需要该文列出的固定主机名、端口与身份；**公网** 域名需要对查看器做小改动，因而需要新 RC，因为查看器打开的是两个固定世界。
 
 ## 5. 手工检查（可选，5 分钟）
 
@@ -69,6 +71,7 @@ pnpm perf:p0 --strict        # 采样冷/热切换与目标重启恢复；超预
 pnpm p0:up
 # 另一个终端：hosts 映射 + 信任/pin 证书，或复用自动化浏览器参数
 # 客户端：https://alice.example:8443/
+# 需要用 OpenSSL 3.5 或更新版本构建的 curl；macOS 自带的 curl 不能协商 X25519MLKEM768
 curl --cacert .p0-tls/ca.crt --resolve alice.example:8443:127.0.0.1 \
   https://alice.example:8443/.well-known/weave-node.json
 ```
@@ -97,4 +100,4 @@ curl --cacert .p0-tls/ca.crt --resolve alice.example:8443:127.0.0.1 \
 | E2E 找不到 Chrome | 设置 `CHROME_PATH` |
 | `.p0-tls/` 中的测试身份损坏 | `pnpm tls:fixture --reset` 生成新的测试身份，然后重跑套件 |
 
-> `.example` 与 loopback 映射是仅测试例外。生产环境仍阻止公网世界解析到 localhost/私有网段（SSRF / DNS 重绑定）。
+> `.example` 名称与 loopback 映射仅用于测试。客户端拒绝世界 URL 中的 IP 地址和本地主机名，但不检查公共名称解析到哪个地址（见 [`RESIDUAL-RISKS.md`](../security/RESIDUAL-RISKS.md) 的 RR-12）。

@@ -1,4 +1,4 @@
-# P0 implementation status (2026-11-07)
+# P0 implementation status (2026-12-27)
 
 > Scope: **P0-1** (two worlds + runtime), **P0-2** (real two-node HTTPS handshake + hardening), **P0-3** (unified conformance report), **P0-4** (external reproduction runbook; external run still pending).
 > P0 acceptance (external reproduction + LAN/public performance evidence) is **not** met; G0 remains un-granted, target **2027-01-25**. Engineering implementation is complete; see [`p0-rc.md`](p0-rc.md) for the RC/validation split. Candidate tag: `p0-rc6` (runtime baseline `ea158ea`, SHP v0.2).
@@ -69,7 +69,7 @@ Cold sampling uses a **fresh browser process per sample**; warm uses one page an
 - live-node: identity log, descriptors, signed manifests, scene digest, token issue/consume/replay/expiry and secret binding, wrong world, unreachable, timeout, trust mismatch, hybrid TLS group, refused downgrades.
 - live-hardening: rate limit, session quota, connection limits, room-full, private world, hostile requests, key rotation, recovery after theft.
 - live-browser: UI confirm, 10 jumps, rollback, gesture guard, room-full fallback, prefetch budget, whitelist, refused forged manifests, scenes, nodes and grants, following a rotation.
-- mock-only: unknown-field tolerance, id/URL mismatch, viewer-without-portal, unsigned world, version mismatch, escaping, cycle guard.
+- mock-only: unknown-field tolerance, id/URL mismatch, viewer-without-portal, avatar rule for unsigned worlds, version mismatch, escaping, cycle guard.
 
 **Do not read "22/22" as 22 live cases**; the 22-case suite is the mock authority, and the unified report labels layers explicitly.
 
@@ -77,7 +77,7 @@ Cold sampling uses a **fresh browser process per sample**; warm uses one page an
 
 - Fixture certificates, identities and `trust.json` are disposable test material. Never reuse them in production; see [`deploy-real.md`](deploy-real.md).
 - Browser E2E pins the two fixture leaf keys with Chrome SPKI; it does **not** pass `--ignore-certificate-errors`. Node suites validate the CA chain strictly.
-- Production keeps blocking public world URLs that resolve to localhost/private ranges (SSRF / DNS rebinding); `.example` + loopback is an explicit test exception.
+- The client refuses IP addresses and local host names in world URLs. It does not check which address a public name resolves to, so DNS rebinding is not covered (RR-12).
 - Node has rate limiting per client (default 60/10 s; IPv6 per /64), connection limits, per-session token quotas (default 3/10 min) and one-time tokens; abuse analytics remains future work.
 - Known limits are in [`RESIDUAL-RISKS.md`](../../security/RESIDUAL-RISKS.md). There has been no independent audit. TLS certificates and the first load of the client still rely on classical signatures.
 - Test infrastructure: perf strict gate (cold/warm budgets + rollback **and** retry); remote LAN/public profiles require DNS+TLS validation of client/A/B and record addresses/TLS; port conflicts are detected and reported, never killed by test tooling. CI runs functional suites, not headed strict perf.

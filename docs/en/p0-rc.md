@@ -1,6 +1,6 @@
-# P0 release candidate & external validation (2026-11-07)
+# P0 release candidate & external validation (2026-12-27)
 
-> **Runtime baseline:** `ea158ea` (2026-12-26, ADR-17). **RC tag:** `p0-rc6`, on the merge commit of the change that prepared this page; `git rev-parse p0-rc6^{commit}` shows it. It supersedes `p0-rc5` (baseline `f8d19a0`) because [ADR-17](../decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md) changed the protocol, viewer, node, schemas and signed worlds. Verify that `git diff ea158ea..p0-rc6 -- apps packages worlds schemas scripts/serve-node.mjs scripts/tls-fixture.mjs scripts/identity.mjs scripts/lib` is empty. `p0-rc5` and earlier tags remain historical RCs; their evidence does not cover this version.
+> **Runtime baseline:** `ea158ea` (2026-12-26, ADR-17). **RC tag:** `p0-rc6`, on the merge commit of the change that prepared this page; `git rev-parse p0-rc6^{commit}` shows it. It supersedes `p0-rc5` (baseline `f8d19a0`) because [ADR-17](../decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md) changed the protocol, viewer, node, schemas and signed worlds. Verify that `git diff ea158ea..p0-rc6 -- apps packages worlds schemas scripts/serve-node.mjs scripts/tls-fixture.mjs scripts/identity.mjs scripts/lib package.json pnpm-lock.yaml` is empty. `p0-rc5` and earlier tags remain historical RCs; their evidence does not cover this version.
 > **SHP v0.2:** candidate freeze — **not final** until external validation completes. It consists of [`09`](09-shp-v0.2-security.md) and the parts of [`04`](04-spatial-hyperlink-protocol.md) that 09 does not replace.
 > G0: **not granted**. Target date **2027-01-25**.
 > Chinese: [`../p0-rc.md`](../p0-rc.md)
