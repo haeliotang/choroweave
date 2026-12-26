@@ -2,6 +2,7 @@
 
 > 读者：**从未参与 choroweave** 的开发者。目标：在约 30 分钟内跑通双节点 live 握手并回报结果。这是 P0-4 门禁；在记录至少 1 次外部复现之前，G0 不授予。
 > English (primary): [`en/reproduce-p0.md`](en/reproduce-p0.md)
+> **SHP v0.2（分支 `security/pqc-migration`，[ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)）改变了运行时。** 本页的结果与命令描述的是 `p0-rc5`。当前代码见 [`VERIFICATION-REPORT.md`](../security/VERIFICATION-REPORT.md)。外部验证之前需要新的 RC。
 
 ## 1. 预检（2 分钟）
 

@@ -7,60 +7,32 @@
  *
  *   pnpm dev                          # fixture mode, dev server at :5173
  *   pnpm test:e2e
- *   P0_LIVE=1 pnpm build && P0_LIVE=1 pnpm test:e2e
+ *   P0_LIVE=1 pnpm test:e2e
  *
- * Live mode starts two independent HTTPS nodes (alice/hana) itself; it never
- * ignores TLS errors globally — the fixture leaf keys are pinned explicitly via
- * Chrome's SPKI allowlist. Node-side strict verification lives in live-conformance.
+ * Live mode builds the client with the fixture's trust anchors and starts two
+ * independent HTTPS nodes (alice/hana) itself. The fixture leaf keys are allowed
+ * through Chrome's SPKI list, so this suite is no evidence for certificate or
+ * host name checks; live-conformance covers those.
  */
 import { chromium } from "playwright-core";
-import { spawn, execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { request as httpsRequest } from "node:https";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { canonicalize } from "../packages/crypto/src/index.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const LIVE = process.env.P0_LIVE === "1" || process.argv.includes("--live");
 const HEADED = process.env.P0_HEADED === "1";
 const BASE = process.env.P0_URL || (LIVE ? "https://alice.example:8443/" : "http://localhost:5173/");
-const TLS = join(ROOT, ".p0-tls");
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const LOAD_MS = 60_000; // patience for a busy machine; the cold start time is reported, not judged, here
+const live = LIVE ? await import("./lib/live.mjs") : null;
+const { stateFor } = LIVE ? await import("./tls-fixture.mjs") : {};
 
-const procs = [];
 const nodeProcs = {};
-function startNode(name, port, extra = []) {
-  const p = spawn(process.execPath, [join(ROOT, "scripts/serve-node.mjs"), "--name", name, "--port", String(port), ...extra], {
-    cwd: ROOT,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  procs.push(p);
-  nodeProcs[name] = p;
-  return p;
-}
-function stopAll() { for (const p of procs) { try { p.kill("SIGTERM"); } catch { /* ignore */ } } }
-const lookup = (host, opts, cb) => (opts?.all ? cb(null, [{ address: "127.0.0.1", family: 4 }]) : cb(null, "127.0.0.1", 4));
-function health(origin, timeout = 800) {
-  return new Promise((resolve) => {
-    const u = new URL("/healthz", origin);
-    const r = httpsRequest(u, { lookup, ca: readFileSync(join(TLS, "ca.crt")), servername: u.hostname, timeout }, (res) => {
-      const c = [];
-      res.on("data", (d) => c.push(d));
-      res.on("end", () => resolve(res.statusCode === 200));
-    });
-    r.on("timeout", () => { r.destroy(); resolve(false); });
-    r.on("error", () => resolve(false));
-    r.end();
-  });
-}
-async function waitNodes() {
-  for (let i = 0; i < 50; i++) {
-    if ((await health("https://alice.example:8443")) && (await health("https://hana.example:8444"))) return true;
-    await sleep(150);
-  }
-  return false;
-}
+const startNode = (name, port, extra = []) => (nodeProcs[name] = live.startNode(name, port, extra));
+const waitNodes = async () => (await Promise.all(["alice", "hana"].map((n) => live.waitHealth(live.ORIGINS[n], n)))).every(Boolean);
 
 /** Door pose read straight from the world's GLB: node named by portals[0].entity. */
 function doorPose(id) {
@@ -82,10 +54,7 @@ let failed = 0;
 try {
   let args = ["--no-sandbox", ...(HEADED ? [] : ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])];
   if (LIVE) {
-    if (!existsSync(join(TLS, "trust.json"))) execFileSync(process.execPath, [join(ROOT, "scripts/tls-fixture.mjs")], { stdio: "inherit" });
-    if (!existsSync(join(ROOT, "apps/playground/dist/index.html"))) throw new Error("apps/playground/dist missing; run pnpm build first");
-    const trust = JSON.parse(readFileSync(join(TLS, "trust.json"), "utf8"));
-    const pins = Object.values(trust.origins).map((o) => o.spkiSha256).join(",");
+    const client = await live.buildLiveClient(), pins = await live.spkiPins();
     // Kill leftovers from previous runs on the fixture ports.
     const portsFree = await Promise.all([8443, 8444].map((port) => new Promise((resolve) => {
       const s = createServer();
@@ -94,7 +63,7 @@ try {
       s.listen(port, "127.0.0.1");
     })));
     if (portsFree.some((free) => !free)) throw new Error("port 8443/8444 in use; stop existing P0 nodes first (this harness never kills unrelated processes)");
-    startNode("alice", 8443, ["--client-dist", "apps/playground/dist"]);
+    startNode("alice", 8443, ["--client-dist", client]);
     startNode("hana", 8444);
     if (!(await waitNodes())) throw new Error("live nodes failed to start");
     args.push(
@@ -113,10 +82,27 @@ try {
   let page = await browser.newPage();
   const attach = (p) => { p.on("pageerror", (e) => report.errors.push(String(e))); p.on("console", (m) => { if (m.type() === "error" && !m.text().includes("favicon")) report.errors.push(m.text()); }); };
   attach(page);
+  /** Runs `use` on a fresh page at A. The query string must not be able to leave live mode. */
+  async function withPage(use, prepare = async () => {}) {
+    const p = await browser.newPage();
+    try {
+      await prepare(p);
+      await p.goto(`${BASE}?live=0&mode=fixture`, { waitUntil: "load", timeout: LOAD_MS });
+      await p.waitForFunction(() => window.__P0__?.status().world, null, { timeout: LOAD_MS });
+      return await use(p);
+    } finally { await p.close(); }
+  }
+  const groups = new Map();
+  if (LIVE) {
+    // Chrome's own report of each negotiated connection.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.enable");
+    cdp.on("Network.responseReceived", ({ response: { url, securityDetails: d } }) => { if (d) groups.set(new URL(url).origin, `${d.protocol} ${d.keyExchangeGroup}`); });
+  }
 
   const started = Date.now();
-  await page.goto(`${BASE}${LIVE ? "?live=1" : ""}`, { waitUntil: "load", timeout: 25000 });
-  await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 25000 });
+  const document = await page.goto(BASE, { waitUntil: "load", timeout: LOAD_MS });
+  await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: LOAD_MS });
   report.coldStartMs = Date.now() - started;
   console.log(`boot (${report.mode}): ${report.coldStartMs}ms`);
 
@@ -181,36 +167,115 @@ try {
   }
 
   if (LIVE) {
-    const budget = await page.evaluate(() => window.__P0__.prefetchTest(9 * 1024 * 1024));
+    // Real prefetch at the door, with a limit below the size of the target's identity log.
+    const budget = await withPage(async (p) => {
+      await p.evaluate(() => { window.__P0__.lowerPrefetchLimit(4000); window.__P0__.teleportToPortal(); });
+      await p.waitForFunction(() => window.__P0__.status().budget.aborted, null, { timeout: 15000 }).catch(() => {});
+      return p.evaluate(() => window.__P0__.status().budget);
+    });
     const write = await page.evaluate(() => ({
       allowed: window.__P0__.tryWritePointer("/nodes/radio/translation"),
       denied: window.__P0__.tryWritePointer("/nodes/radio/scale"),
+      otherNode: window.__P0__.tryWritePointer("/nodes/floor/translation"),
     }));
+    const writeOk = write.allowed.ok && !write.denied.ok && !write.otherNode.ok;
     report.liveChecks = { budget, write };
-    if (budget.ok || !write.allowed.ok || write.denied.ok) failed++;
-    console.log(`live checks: budget=${budget.ok ? "FAIL" : "PASS"} whitelist=${write.allowed.ok && !write.denied.ok ? "PASS" : "FAIL"}`);
+    if (!budget.aborted || !writeOk) failed++;
+    console.log(`live checks: budget=${budget.aborted ? "PASS" : "FAIL"} whitelist=${writeOk ? "PASS" : "FAIL"}`);
+
+    // Security: what Chrome negotiated, what the client stored, and what it refuses.
+    const security = (report.security = {});
+    const check = (name, ok, detail) => { security[name] = { ok, detail }; if (!ok) failed++; console.log(`security ${name}: ${ok ? "PASS" : "FAIL"} ${detail}`); };
+    const seen = [...groups].map(([o, g]) => `${new URL(o).host}=${g}`).sort().join("; ");
+    check("hybrid key agreement", groups.size === 2 && [...groups.values()].every((g) => g === "TLS 1.3 X25519MLKEM768"), seen);
+    const pins = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("choroweave.pin.1:")).length);
+    check("pins stored", pins === 2, `${pins} identities`);
+
+    const csp = document.headers()["content-security-policy"] ?? "";
+    check("content security policy", ["default-src 'none'", "script-src 'self'", "frame-ancestors 'none'"].every((d) => csp.includes(d)), csp.slice(0, 60));
 
     // Gesture guard: a programmatic auto-traversal must be rejected and must not move.
     const g0 = await page.evaluate(() => window.__P0__.status());
-    const gcode = await page.evaluate(() => window.__P0__.autoTraverse().then(() => "resolved").catch((e) => e.code || "rejected"));
-    await page.waitForTimeout(300);
+    // Playwright's own call counts as a gesture, so wait inside the page until Chrome's 5 s activation is over.
+    const gcode = await page.evaluate(() => new Promise((done) => setTimeout(() => window.__P0__.traverse().then(() => "resolved", (e) => e.code || "rejected").then(done), 5500)));
     const g1 = await page.evaluate(() => window.__P0__.status());
     report.gesture = { code: gcode, unchanged: g0.world === g1.world };
     const gestureOk = gcode === "E_GESTURE_REQUIRED" && g0.world === g1.world;
     if (!gestureOk) failed++;
     console.log(`gesture guard: ${gestureOk ? "PASS" : "FAIL"}`);
+    await page.close(); // it renders all the time, and the checks below use pages of their own
+
+    /** Open a fresh page at A with one response from the network replaced, try the door, expect to stay. */
+    async function hostile(name, code, pattern, change, { sent = 2 } = {}) {
+      let replaced = 0;
+      const posts = [];
+      await withPage(async (p) => {
+        const before = await p.evaluate(() => window.__P0__.status());
+        const message = await p.evaluate(() => window.__P0__.traverse().then(() => "entered", (e) => e.message));
+        const after = await p.evaluate(() => window.__P0__.status());
+        const to = posts.map((u) => new URL(u).pathname).join();
+        check(name, replaced > 0 && before.mode === "live" && message.includes(code) && after.world === before.world && posts.length === sent, `${message.slice(0, 90)}; sent: ${to || "nothing"}`);
+      }, async (p) => {
+        p.on("request", (q) => { if (q.method() === "POST") posts.push(q.url()); });
+        await p.route(pattern, async (route) => {
+          replaced++;
+          await route.fulfill(await change(route.request()).catch((err) => ({ status: 500, body: err.message })));
+        });
+      });
+    }
+    const bytesOf = async (name) => Buffer.from((await live.request(live.ORIGINS[name], new URL(live.worldUrl(name)).pathname)).bytes);
+    const json = (body) => ({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body });
+    const world = await bytesOf("hana"), unsigned = JSON.parse(world); delete unsigned.proof;
+    const { proof, ...changed } = JSON.parse(world);
+    const scene = Buffer.from((await live.request(live.ORIGINS.hana, new URL(changed.entry.scene, changed.id).pathname)).bytes); scene[scene.length - 9] ^= 1;
+    const descriptorA = Buffer.from((await live.request(live.ORIGINS.alice, "/.well-known/weave-node.json")).bytes);
+    const at = "https://hana.example:8444/**";
+    const forged = (await live.request(live.ORIGINS.hana, "/.well-known/weave-node.json")).json; // correct in every field but the signature
+    const flipped = Buffer.from(forged.proof.value, "base64url"); flipped[50] ^= 1; forged.proof.value = flipped.toString("base64url");
+    await hostile("unsigned world refused", "E_WORLD_MISMATCH", `${at}/world.json`, async () => json(JSON.stringify(unsigned)));
+    await hostile("modified world refused", "E_WORLD_MISMATCH", `${at}/world.json`, async () => json(JSON.stringify({ ...changed, title: "x", proof })));
+    await hostile("modified scene refused", "E_ASSET_MISMATCH", `${at}/world.glb`, async () => ({ ...json(scene), contentType: "model/gltf-binary" }));
+    await hostile("descriptor of another node refused", "E_ISSUER", `${at}/weave-node.json`, async () => json(descriptorA), { sent: 0 });
+    await hostile("forged descriptor signature refused", "E_SIGNATURE_INVALID", `${at}/weave-node.json`, async () => json(canonicalize(forged)), { sent: 0 });
+    await hostile("grant for another world refused", "another world or session", `${at}/arrive/consume`, async (request) => {
+      // The node really grants the token; only the world in its answer changes.
+      const real = await live.request(live.ORIGINS.hana, "/arrive/consume", { method: "POST", raw: request.postData() });
+      if (real.status !== 200) throw new Error(`node answered ${real.status}`);
+      return json(JSON.stringify({ ...real.json, world: "https://hana.example:8444/worlds/other/world.json" }));
+    });
+
+    await hostile("redirect refused", "Failed to fetch", `${at}/weave-node.json`, async () => ({ status: 302, headers: { location: "https://alice.example:8443/.well-known/weave-node.json", "access-control-allow-origin": "*" } }), { sent: 0 });
+
+    // B changes its keys, on a copy of its state. The compiled-in anchor stays the same.
+    const copy = mkdtempSync(join(tmpdir(), "chw-e2e-"));
+    try {
+      cpSync(live.TLS, copy, { recursive: true, verbatimSymlinks: true });
+      const state = stateFor("hana", copy), recoveryDir = join(copy, "recovery");
+      const restart = async () => { await live.stopNode(nodeProcs.hana); nodeProcs.hana = live.startNode("hana", 8444, [], { P0_TLS_DIR: copy }); if (!(await waitNodes())) throw new Error("node B failed to restart"); };
+      const enter = () => withPage((p) => p.evaluate(async () => {
+        const message = await window.__P0__.traverse().then(() => "entered", (e) => e.message);
+        const key = Object.keys(localStorage).find((k) => k.includes("hana"));
+        return { message, world: window.__P0__.status().world, seq: key ? JSON.parse(localStorage.getItem(key)).seq : null };
+      }));
+      const { pin } = await state.rotate();
+      await restart();
+      const rotated = await enter();
+      check("follows a key rotation", rotated.message === "entered" && rotated.world.includes("neon-alley") && rotated.seq === pin.seq, `${rotated.message}; pin moved to seq ${rotated.seq}`);
+      await state.recover({ recoveryPath: join(recoveryDir, readdirSync(recoveryDir).find((f) => f.startsWith("hana-"))), nextRecoveryPath: join(recoveryDir, "hana-next.key.json") });
+      await restart();
+      const recovered = await enter();
+      check("recovery needs a new anchor", recovered.message.includes("E_RECOVERY_UNVERIFIABLE") && recovered.world.includes("pixel-rooftop"), recovered.message.slice(0, 110));
+    } finally { rmSync(copy, { recursive: true, force: true }); }
 
     // Room-full fallback: new page, B restarted with --room-full, expect single-player entry.
     try {
-      await page.close();
       page = await browser.newPage();
       attach(page);
-      nodeProcs.hana?.kill("SIGTERM");
-      await sleep(400);
+      await live.stopNode(nodeProcs.hana);
       startNode("hana", 8444, ["--room-full"]);
       if (!(await waitNodes())) throw new Error("room-full node failed to start");
-      await page.goto(`${BASE}?live=1`, { waitUntil: "load", timeout: 25000 });
-      await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 25000 });
+      await page.goto(BASE, { waitUntil: "load", timeout: LOAD_MS });
+      await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: LOAD_MS });
       await page.evaluate(() => window.__P0__.teleportToPortal());
       await page.keyboard.press("KeyE");
       await page.waitForFunction(() => document.querySelector("#portalDialog")?.open === true, null, { timeout: 5000 });
@@ -231,10 +296,9 @@ try {
     try {
       page = await browser.newPage();
       attach(page);
-      nodeProcs.hana?.kill("SIGTERM");
-      await sleep(500);
-      await page.goto(`${BASE}?live=1`, { waitUntil: "load", timeout: 25000 });
-      await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 25000 });
+      await live.stopNode(nodeProcs.hana);
+      await page.goto(BASE, { waitUntil: "load", timeout: LOAD_MS });
+      await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: LOAD_MS });
       await page.evaluate(() => window.__P0__.teleportToPortal());
       await page.keyboard.press("KeyE");
       await page.waitForFunction(() => document.querySelector("#portalDialog")?.open === true, null, { timeout: 5000 });
@@ -278,7 +342,7 @@ try {
   console.error("e2e error:", err.message);
 } finally {
   if (browser) await browser.close().catch(() => {});
-  stopAll();
+  await live?.stopAll();
 }
 
 report.ok = failed === 0;

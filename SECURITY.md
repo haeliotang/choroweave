@@ -2,11 +2,11 @@
 
 ## Scope
 
-choroweave v0.1 is a **design-stage repository**: documents, JSON Schemas, fixtures and a self-check script. There is no runnable runtime, node or compiler yet. Reports are still valuable for design flaws that would become vulnerabilities once implemented.
+choroweave is a **P0 prototype**: a browser viewer, an HTTPS node, a conformance checker and the SHP v0.2 security layer. There is no compiler and no hosted service yet. The threat model, policy and known limits are in [`security/`](security/THREAT-MODEL.md). There has been no independent audit.
 
 In scope:
 
-- SHP protocol design: `world.json` validation bypass, signature/JCS canonicalization issues (ed25519, RFC 8785), portal target spoofing, traversal rollback invariants, token replay, prefetch amplification/DoS.
+- SHP protocol design: `world.json` validation bypass, signature, identity log, trust anchor and canonicalization issues ([SHP v0.2 security](docs/en/09-shp-v0.2-security.md)), portal target spoofing, traversal rollback invariants, token replay, prefetch amplification/DoS.
 - `CHW_portal` / `CHW_collider` / `CHW_logic` extension semantics and capability negotiation.
 - Schema weaknesses that let a malicious bundle pass `weave-check` (or make a safe bundle fail).
 - Example fixtures exposing secrets or unsafe defaults.
@@ -40,4 +40,4 @@ We will not pursue legal action for good-faith research that follows this policy
 
 ## Secrets and keys
 
-This repository contains **no production secrets or private keys**. The example `world.json` was signed with a demo ed25519 key that was discarded after signing; it must never be used as a production identity. Do not commit keys, tokens or personal data — CI/secret scanning and review will reject them.
+This repository contains **no production secrets or private keys**. The examples and test vectors were signed with throwaway keys that were discarded; never use them as a production identity. Do not commit keys, tokens or personal data — `pnpm crypto:gate` rejects private keys in CI.

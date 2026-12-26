@@ -13,7 +13,7 @@ choroweave 的架构目标只有一句话：**让"意图 → 可玩世界 → �
 | 层 | 组件 | 依赖的外部标准 | 我们自研的部分 | 对应 ADR |
 |---|---|---|---|---|
 | **L-Compiler** | Chôra Compiler | glTF 2.0、`KHR_interactivity`、JSON Schema | 九阶段管线、Spatial-DSL、确定性装配、验证修复循环 | ADR-09 |
-| **L-Protocol** | SHP / WSP | HTTPS、RFC 8615、JCS/Ed25519、glTF 扩展机制 | `world.json`、`CHW_*`、进入握手、能力协商、房间同步白名单 | ADR-02/05/06/07 |
+| **L-Protocol** | SHP / WSP | HTTPS、RFC 8615、JCS 与混合签名（[`09`](09-shp-v0.2-security.md)）、glTF 扩展机制 | `world.json`、`CHW_*`、进入握手、能力协商、房间同步白名单 | ADR-02/05/06/07 |
 | **L-Runtime** | Reference Runtime | Babylon.js 9.x、WebXR、Rapier、Web Audio | Runtime Adapter、行为图宿主、门户生命周期、性能治理 | ADR-04 |
 | **L-Node** | Node | Node.js、WebSocket、SQLite、静态 HTTP | 静态托管布局、房间服务、短期 token、纯静态降级 | ADR-07 |
 | **L-Tooling** | `weave-check` / CLI | JSON Schema、glTF Validator | 一致性套件、`validate.mjs` 仓库自检 | ADR-12 |
@@ -188,11 +188,11 @@ pixel-rooftop/
 
 ### 4.2 字段
 
-字段表、类型、必填性与语义**以 [`04 §5`](04-spatial-hyperlink-protocol.md) 为唯一权威**，此处不复制，避免双份定义漂移。`world.json` 顶层 = **13 个必填 + 5 个可选**（`description`/`updatedAt`/`portals`/`bundleDigest`/`signature`）。要点：
+字段表、类型、必填性与语义**以 [`04 §5`](04-spatial-hyperlink-protocol.md) 为唯一权威**，此处不复制，避免双份定义漂移。自 v0.2 起，签名与摘要以 [`09`](09-shp-v0.2-security.md) 为准。可选字段：`description`、`updatedAt`、`portals`。要点：
 
 - `entry.scene` → `scene/*.glb`；`entry.interactivity = "KHR_interactivity"`；`spawn.node` 映射 `OMI_spawn_point`。
 - `capabilities.sync.whitelist` 用"命名指针"（`/nodes/{radio}/translation`），线上增量用解析后的 glTF Object Model JSON Pointer。
-- `portals[]` 与场景内 `CHW_portal` 同构；`perf.budget` ≤ 编译器 `budget`；`moderation.rating` ≥ 意图/ISS 下限；`signature` 可选（未签名 = unverified 降级）。
+- `portals[]` 与场景内 `CHW_portal` 同构；`perf.budget` ≤ 编译器 `budget`；`moderation.rating` ≥ 意图/ISS 下限；实况模式下 `proof` 必填；未签名世界只用于本地创作。
 - `CHW_avatar` 仅 P2 启用（声明头像格式与骨骼约定），P0-P1 不引入头像扩展。
 
 ### 4.3 完整性与摘要
@@ -200,9 +200,9 @@ pixel-rooftop/
 | 摘要 | 计算范围 | 用途 |
 |---|---|---|
 | `assets[].sha256` | 单个资产文件字节 | 加载前校验；缓存键 |
-| `entry.sha256` | `scene/world.glb` | 场景完整性（构建后写入） |
-| `bundleDigest` | 全部文件按 `sha256  <path>\n` 排序拼接 | 整包校准、`weave-check --repro` |
-| `signature.value` | `world.json` 去掉 `signature` 的 JCS 字节 | 作者承诺（含门户与资产摘要） |
+| `entry.digest` | `scene/world.glb` | 场景完整性（构建后写入） |
+| `proof.value` | `world.json` 去掉 `proof.value` 的 JCS 字节 | 作者承诺（含门户、场景与资产摘要） |
+| 描述符 `worlds[].digest` | `world.json` 的确切字节，SHA-384 | 节点对世界某一版本的承诺。`bundleDigest` 已取消，计划中的 `weave-check --repro` 直接比较构建产物 |
 
 ### 4.4 旗舰示例：`pixel-rooftop`
 
@@ -216,7 +216,7 @@ pixel-rooftop/
 | 预算 | 18 万三角形 / 60 draw calls / 240 MB 纹理 / 首包 6.2 MB（XR-Mid 档内） |
 | 产物 | 示例仓库只含清单与 DSL 源（`world.json`、`world.dsl.json`、README）；glb/音频/WebP 由编译器生成，不随方案仓库分发 |
 
-示例的 `world.json` 已用演示用 ed25519 密钥签名（私钥签发后即丢弃），`scripts/validate.mjs` 会验签——这是"签名可机读"的最小可执行证明。
+`signed/` 中是用一次性混合密钥签名的示例，`scripts/shp-vectors.mjs` 从它的 pin 开始验证。
 
 ---
 
@@ -366,7 +366,7 @@ https://<host>/worlds/<slug>/{scene,assets,preview}/…
 
 | 项 | 规定 |
 |---|---|
-| 签发 | `POST /portal/arrive`（或 `/session`）成功后签发；节点私钥 ed25519 签名（推荐）或对称 HMAC（实现简单但不跨节点验证） |
+| 签发 | `POST /portal/arrive`（或 `/session`）成功后签发；v0.2 的 `/arrive` 使用不透明的随机 token；会话 token 若需签名，须先在策略中登记套件（[ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)） |
 | 形状 | `{v:"0.1", sub, worldId, roomId, disclosure, caps[], spawn, iat, exp, jti}` |
 | 有效期 | **≤120s**，单次使用；房间断开后 token 作废 |
 | 传递 | 只在 WSP `hello` 首帧；不写 URL、不写 `localStorage`、不写 cookie |

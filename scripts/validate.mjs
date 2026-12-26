@@ -22,7 +22,7 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { resolve, dirname, basename, join, relative, extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash, createPublicKey, verify as cryptoVerify } from "node:crypto";
+import { createHash } from "node:crypto";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ARGS = new Set(process.argv.slice(2));
@@ -328,7 +328,7 @@ function checkSchemas(docs) {
   let refCount = 0;
   for (const { name, schema } of docs) {
     if (schema.$schema !== draft) throw new Error(`${name}: $schema 必须是 draft 2020-12`);
-    if (!/^urn:choroweave:schemas:[a-z-]+:0\.1$/.test(schema.$id)) throw new Error(`${name}: $id 命名不符合 urn:choroweave:schemas:*:0.1`);
+    if (!/^urn:choroweave:schemas:(world-manifest:0\.2|spatial-dsl:0\.1|implicit-spatial-spec:0\.1)$/.test(schema.$id)) throw new Error(`${name}: $id 不在已登记的 schema 版本内`);
     if (!schema.title || typeof schema.title !== "string") throw new Error(`${name}: 缺少 title`);
     if (schema.type !== "object") throw new Error(`${name}: 根类型应为 object`);
     if (schema.additionalProperties !== false) throw new Error(`${name}: 根应为 additionalProperties: false`);
@@ -354,7 +354,7 @@ function checkExample(relDsl, relManifest, dslSchemaDocs) {
   const dsl = readJson(dslPath);
   const manifest = readJson(manifestPath);
   const dslSchema = SCHEMA_REGISTRY.get("urn:choroweave:schemas:spatial-dsl:0.1");
-  const manifestSchema = SCHEMA_REGISTRY.get("urn:choroweave:schemas:world-manifest:0.1");
+  const manifestSchema = SCHEMA_REGISTRY.get("urn:choroweave:schemas:world-manifest:0.2");
   const issSchema = SCHEMA_REGISTRY.get("urn:choroweave:schemas:implicit-spatial-spec:0.1");
 
   group("example");
@@ -380,9 +380,9 @@ function checkExample(relDsl, relManifest, dslSchemaDocs) {
 
   // 交叉一致性
   if (dsl.world.id !== manifest.id) throw new Error(`世界 id 不一致：dsl=${dsl.world.id} manifest=${manifest.id}`);
-  if (dsl.dslVersion !== manifest.schemaVersion || manifest.protocol.version !== dsl.dslVersion)
-    throw new Error("版本不一致：dslVersion / schemaVersion / protocol.version 必须同为 0.1");
-  pass("example.cross.id+version", "world.id 与版本三元组一致（0.1 / SHP 0.1）");
+  if (dsl.dslVersion !== "0.1" || manifest.schemaVersion !== "0.2" || manifest.protocol.version !== "0.2")
+    throw new Error("版本不一致：dslVersion 应为 0.1，清单 schemaVersion 与 protocol.version 应为 0.2");
+  pass("example.cross.id+version", "world.id 与版本一致（DSL 0.1 / 清单与 SHP 0.2）");
 
   const entities = dsl.entities;
   const ids = new Set();
@@ -506,23 +506,20 @@ function checkExample(relDsl, relManifest, dslSchemaDocs) {
     throw new Error(`provenance.model.promptHash 不匹配（期望 ${expectPrompt.slice(0, 16)}…）`);
   pass("example.provenance.hash", "inputHash = sha256(JCS(意图信封))，promptHash = sha256(prompt)，均可复算");
 
-  // 作者签名：ed25519 + JCS
-  if (manifest.signature) {
-    const jwk = manifest.author?.jwk;
-    if (!jwk) throw new Error("world.json 有 signature 但缺少 author.jwk");
-    const sig = manifest.signature;
-    if (sig.alg !== "ed25519") throw new Error(`不支持的签名算法：${sig.alg}`);
-    if (sig.canonicalization && sig.canonicalization !== "RFC8785-JCS") throw new Error("签名规范化必须为 RFC8785-JCS");
-    const unsigned = { ...manifest }; delete unsigned.signature;
-    const key = createPublicKey({ key: { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, format: "jwk" });
-    const ok = cryptoVerify(null, Buffer.from(jcs(unsigned), "utf8"), key, Buffer.from(sig.value, "base64url"));
-    if (!ok) throw new Error("ed25519 签名验证失败（world.json 被修改或 key 不匹配）");
-    pass("example.manifest.signature", `ed25519 + JCS 验签通过（keyId = ${sig.keyId}）`);
-  } else {
-    warn("example.manifest.signature", "示例未签名：按 SHP §8.3 降级为 unverified（允许，但 P1 起示例 SHOULD 签名）");
-  }
+  // 签名版（SHP 0.2）：signed/world.json = JCS(world.json + proof)。密码学校验由 scripts/shp-vectors.mjs 完成。
+  const signedPath = join(dirname(manifestPath), "signed/world.json");
+  const signedText = readFileSync(signedPath, "utf8"), signed = JSON.parse(signedText);
+  if (jcs(signed) !== signedText) throw new Error("signed/world.json 不是 JCS 规范形式");
+  const { proof, ...unsigned } = signed;
+  if (!proof) throw new Error("signed/world.json 缺少 proof");
+  if (jcs(unsigned) !== jcs(manifest)) throw new Error("signed/world.json 与 world.json 内容不一致");
+  const signedErrors = validateInstance(signed, manifestSchema, manifestSchema);
+  if (signedErrors.length) throw new Error("signed/world.json 未通过 schema：\n    " + signedErrors.slice(0, 12).join("\n    "));
+  if (manifest.author.did !== proof.issuer) throw new Error("author.did 与 proof.issuer 不一致");
+  checkDigest(manifest.entry.digest.replace(/^sha256:/, ""), manifest.entry.scene, "entry");
+  pass("example.manifest.signed", "signed/world.json 为规范形式，与 world.json 同构并通过 schema");
 
-  return { dsl, manifest, stats: { entities: entities.length, parts: partsCount, interactions: (dsl.interactions || []).length, portals: dslPortals.length } };
+  return { dsl, manifest: signed, stats: { entities: entities.length, parts: partsCount, interactions: (dsl.interactions || []).length, portals: dslPortals.length } };
 }
 
 function checkDocs() {
@@ -536,7 +533,7 @@ function checkDocs() {
   }
 
   // 每份契约文档的标题/版本锚点
-  const protoText = readFileSync(proto, "utf8");
+  const protoText = readFileSync(proto, "utf8") + readFileSync(join(ROOT, "docs/09-shp-v0.2-security.md"), "utf8");
   const archText = readFileSync(arch, "utf8");
   for (const needle of ["SHP）v0.1", "world.json", "CHW_portal", "handoff", "ed25519", "JCS", "weave-check"]) {
     if (!protoText.includes(needle)) throw new Error(`docs/04 缺少契约锚点 "` + needle + `"`);
@@ -563,7 +560,7 @@ function checkDocs() {
   pass("docs.adr", `ADR-01..14 齐备；${docFiles.length} 份文档无越界引用`);
 
   // world.json 顶层必填字段必须在 04 的字段表出现；schemas 与 04 不一致即视为缺陷
-  const manifestSchema = SCHEMA_REGISTRY.get("urn:choroweave:schemas:world-manifest:0.1");
+  const manifestSchema = SCHEMA_REGISTRY.get("urn:choroweave:schemas:world-manifest:0.2");
   const missingFields = (manifestSchema.required || []).filter((f) => !protoText.includes(f));
   if (missingFields.length) throw new Error(`docs/04 未定义 world.json 必填字段：${missingFields.join(", ")}`);
   const handoff = manifestSchema.$defs.portal.properties.handoff.enum;
@@ -595,6 +592,7 @@ function checkEnglishDocs() {
     "06-mvp-spec.md",
     "07-risks-compliance.md",
     "08-open-source-strategy.md",
+    "09-shp-v0.2-security.md",
     "research/01-spatial-web-platforms.md",
     "research/02-generative-3d-and-agents.md",
     "research/03-runtime-standards.md",
@@ -624,11 +622,12 @@ function checkEnglishDocs() {
 
 function checkCoverage(example) {
   group("coverage");
-  const manifestSchema = SCHEMA_REGISTRY.get("urn:choroweave:schemas:world-manifest:0.1");
+  const manifestSchema = SCHEMA_REGISTRY.get("urn:choroweave:schemas:world-manifest:0.2");
   const dslSchema = SCHEMA_REGISTRY.get("urn:choroweave:schemas:spatial-dsl:0.1");
   const docsText = [
     readFileSync(join(ROOT, "docs/03-architecture.md"), "utf8"),
     readFileSync(join(ROOT, "docs/04-spatial-hyperlink-protocol.md"), "utf8"),
+    readFileSync(join(ROOT, "docs/09-shp-v0.2-security.md"), "utf8"),
   ].join("\n");
 
   const report = [];

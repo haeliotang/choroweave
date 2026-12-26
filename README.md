@@ -65,6 +65,8 @@ All claims are evidence-graded (A = primary source, B = third-party test/report,
 | [`docs/en/reproduce-p0.md`](docs/en/reproduce-p0.md) | External reproduction runbook (P0-4 gate) |
 | [`docs/en/p0-status.md`](docs/en/p0-status.md) | P0-1/P0-2 verification report (mock vs live results, perf, gaps) |
 | [`apps/playground/`](apps/playground/) | Babylon.js P0 viewer: loads `world.json` + `scene/world.glb`, first-person roaming, portal traversal with rollback |
+| [`packages/crypto/`](packages/crypto/) | SHP v0.2 security layer: hybrid signatures, identity log, key storage |
+| [`security/`](security/) | Threat model, crypto policy, audit, verification report |
 | [`packages/check/`](packages/check/) | `weave-check` CLI + 22 SHP conformance cases + tests |
 | [`worlds/`](worlds/) | Generated P0 runtime worlds (simple geometry, no generative models) |
 | [`scripts/build-p0-worlds.mjs`](scripts/build-p0-worlds.mjs) | Deterministic world/GLB builder for the P0 fixtures |

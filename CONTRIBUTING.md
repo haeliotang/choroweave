@@ -35,7 +35,7 @@ If you are unsure where something belongs, open a Discussion or a blank issue; w
 ## 4. Licensing, CLA and provenance
 
 - **Applications, runtime, node and scripts**: **AGPL-3.0-or-later**. By contributing code to these paths, you agree it is licensed under AGPL-3.0-or-later.
-- **Protocol contracts and verification surface** (`schemas/`, `packages/check/`, `fixtures/`): **Apache-2.0**, so independent implementations can reuse them.
+- **Protocol contracts and verification surface** (`schemas/`, `packages/check/`, `packages/crypto/`, `conformance/`, `fixtures/`): **Apache-2.0**, so independent implementations can reuse them.
 - **Documentation**: **CC-BY-4.0**.
 - **Example assets**: the licence declared in each `world.json` (P0 examples: CC-BY-4.0).
 - **Brand assets**: excluded from the open-source licences (see [`LICENSES/LicenseRef-Inceptless-Brand.txt`](LICENSES/LicenseRef-Inceptless-Brand.txt)).
@@ -47,8 +47,10 @@ If you are unsure where something belongs, open a Discussion or a blank issue; w
 ## 5. Development workflow
 
 ```bash
-# Plan-repo self-check (Node >= 18, no install needed)
+# Repository checks (Node >= 24.8, no install needed)
 node scripts/validate.mjs --strict
+node scripts/crypto-gate.mjs    # algorithms, keys, pinned CI, inventory
+node scripts/shp-vectors.mjs    # SHP v0.2 vectors and the signed example
 node scripts/check-licenses.mjs
 reuse lint   # install reuse (https://reuse.software) first
 
@@ -60,8 +62,9 @@ pnpm test:p0        # manifests + 22/22 conformance (mock session)
 pnpm dev            # http://localhost:5173
 pnpm test:e2e       # headless 10 bidirectional jumps + rollback through the portal UI (Chrome)
 pnpm test:live      # live two-node HTTPS protocol suite (strict CA)
-pnpm test:hardening # rate limit, room-full, private world, key rotation
-P0_LIVE=1 pnpm build && P0_LIVE=1 pnpm test:e2e   # live browser E2E against two HTTPS nodes
+pnpm test:crypto    # crypto layer, official vectors, crash recovery
+pnpm test:hardening # limits, room-full, private world, rotation, recovery
+P0_LIVE=1 pnpm test:e2e   # live browser E2E against two HTTPS nodes
 pnpm report:p0      # unified mock/live report
 pnpm repro:check    # external reproduction preflight
 pnpm test:source    # AGPL §13 Source endpoint + viewer link
@@ -83,7 +86,7 @@ Maintainers review best-effort. Target first response within **5 business days**
 
 ## 7. Security
 
-Do **not** open a public issue for a security problem. Follow [`SECURITY.md`](SECURITY.md). The repository contains no production keys; the example ed25519 signing key was discarded after signing.
+Do **not** open a public issue for a security problem. Follow [`SECURITY.md`](SECURITY.md). The repository contains no production keys; the example signing keys were discarded. Rules for changes to cryptography are in [`AGENTS.md`](AGENTS.md).
 
 ## 8. Community
 

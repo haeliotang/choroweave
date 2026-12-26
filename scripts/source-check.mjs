@@ -5,50 +5,25 @@
  * AGPL §13 check: the node exposes a running-version Source endpoint/link and
  * the built viewer contains a visible Source link.
  */
-import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { request as httpsRequest } from "node:https";
+import { request, startNode as start } from "./lib/live.mjs";
+import { existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const TLS = join(ROOT, ".p0-tls");
 const PORT = 9548;
-if (!existsSync(join(TLS, "trust.json"))) {
-  console.error("source-check: missing .p0-tls; run `pnpm tls:fixture` first");
-  process.exit(2);
-}
 if (!existsSync(join(ROOT, "apps/playground/dist/index.html"))) {
   console.error("source-check: missing apps/playground/dist; run `pnpm build` first");
   process.exit(2);
 }
-const ca = readFileSync(join(TLS, "ca.crt"));
-const lookup = (host, opts, cb) => (opts?.all ? cb(null, [{ address: "127.0.0.1", family: 4 }]) : cb(null, "127.0.0.1", 4));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-function req(path, port = PORT) {
-  return new Promise((resolve) => {
-    const u = new URL(path, `https://alice.example:${port}`);
-    const r = httpsRequest(u, { lookup, ca, servername: u.hostname, timeout: 2000 }, (res) => {
-      const chunks = [];
-      res.on("data", (c) => chunks.push(c));
-      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString("utf8") }));
-    });
-    r.on("timeout", () => { r.destroy(); resolve({ status: 0, error: "timeout" }); });
-    r.on("error", (e) => resolve({ status: 0, error: e.code || e.message }));
-    r.end();
-  });
-}
-function startNode(port, env = {}) {
-  return spawn(process.execPath, [join(ROOT, "scripts/serve-node.mjs"), "--name", "alice", "--port", String(port), "--client-dist", "apps/playground/dist"], {
-    cwd: ROOT, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"],
-  });
-}
+const req = (path, port = PORT) => request(`https://alice.example:${port}`, path).then((r) => ({ ...r, body: r.text }));
+const startNode = (port, env = {}) => start("alice", port, ["--client-dist", "apps/playground/dist"], env);
 const proc = startNode(PORT);
 let health = null;
 for (let i = 0; i < 40; i++) {
   health = await req("/healthz");
   if (health.status === 200) break;
-  await sleep(150);
+  await new Promise((r) => setTimeout(r, 150));
 }
 let ok = false;
 try {
@@ -80,7 +55,7 @@ try {
   for (let i = 0; i < 40; i++) {
     health2 = await req("/healthz", 9550);
     if (health2.status === 200) break;
-    await sleep(150);
+    await new Promise((r) => setTimeout(r, 150));
   }
   const source2 = await req("/source", 9550);
   const json2 = JSON.parse(source2.body || "{}");

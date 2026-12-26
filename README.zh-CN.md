@@ -60,6 +60,8 @@ choroweave 是 **Inceptless** 矩阵中的"空间计算层"项目。它不做一
 | [`docs/reproduce-p0.md`](docs/reproduce-p0.md) | 外部复现 runbook（P0-4 门禁） |
 | [`docs/p0-status.md`](docs/p0-status.md) | P0-1/P0-2 验证报告（mock/live 结果、性能、缺口） |
 | [`apps/playground/`](apps/playground/) | Babylon.js P0 运行器：加载 `world.json` + `scene/world.glb`、第一人称漫游、门户穿越与回滚 |
+| [`packages/crypto/`](packages/crypto/) | SHP v0.2 安全层：混合签名、身份日志、密钥存储 |
+| [`security/`](security/) | 威胁模型、密码策略、审计与验证报告 |
 | [`packages/check/`](packages/check/) | `weave-check` CLI + 22 条 SHP 一致性用例与测试 |
 | [`worlds/`](worlds/) | 生成的 P0 运行时世界（简单几何体，无生成模型） |
 | [`scripts/build-p0-worlds.mjs`](scripts/build-p0-worlds.mjs) | P0 夹具的确定性世界/GLB 生成器 |

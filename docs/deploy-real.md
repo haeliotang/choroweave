@@ -1,182 +1,124 @@
-# 真实 LAN / 公网部署接入（RC5）
+# 在真实主机上运行双节点（SHP v0.2）
 
-> 范围：把 P0 双节点握手跑在真实主机上，并把结果纳入 G0 证据包。
+> 范围：如何在 LAN 或公网主机上运行双节点握手。
 > English (primary): [`en/deploy-real.md`](en/deploy-real.md)
-> 当前候选：`p0-rc5`；运行时 `f8d19a0`。**RC5 是夹具绑定实现**，公网部署前请先看 §4。
+> **尚未实际执行。** 这些步骤只在本机回环上测试过，代理配置是未经测试的示例。RC5（SHP v0.1）的流程请查看 tag `p0-rc5` 中的本文件；其证据不适用于 v0.2。
 
-## 1. 拓扑
+## 1. 谁持有哪把密钥
 
-```
-浏览器（客户端机器）
-   │  https://alice.example:8443（客户端 + Node A + pixel-rooftop）
-   ├──────────────► Node A ── 反向代理 :8443 ── 内部 Node :9443
-   │  https://hana.example:8444（Node B + neon-alley）
-   └──────────────► Node B ── 反向代理 :8444 ── 内部 Node :9444
-```
+| 主机 | 得到 | 绝不得到 |
+|---|---|---|
+| 所有者机器 | `identity.mjs` 的状态目录；恢复密钥放到离线存储 | – |
+| 节点 | 仅 `current/server/`：节点密钥、身份日志、pin、已签名的世界 | 管理、作者或恢复密钥；其他节点的密钥；CA 密钥 |
+| 浏览器 | 编译进信任锚的客户端 | 任何私钥 |
 
-- Node A 提供构建后的 viewer、`/p0/trust.json`、描述符和 `pixel-rooftop`。
-- Node B 提供描述符和 `neon-alley`。
-- TLS 在反向代理终止；Node A/B 可继续只监听 `127.0.0.1`（不要直接暴露）。
-- RC5 运行时把主机名/端口写死为 `alice.example:8443`、`hana.example:8444`，所以 LAN 验证用 `.example` + 本地 DNS/hosts 是可行的；公网真实域名不可直接使用。
+不要把 `.p0-tls/` 复制到主机上，它只是回环测试夹具。
 
-## 2. LAN 部署（RC5 可直接做，不改运行时）
+## 2. 创建身份（所有者机器）
 
-### 2.1 两台主机准备
+每个世界目录需要一份 `world.json`，其中的 `id`、`author.did` 和 `portals[].target` 已写入最终主机名。签名后的字节不会再被改写。
 
 ```bash
-# 构建机
-pnpm install
-pnpm run worlds:build
-pnpm build
-pnpm tls:fixture          # 测试专用 CA/证书/节点密钥/trust.json
-
-# 复制到 Node A、Node B：scripts/、worlds/、apps/playground/dist、.p0-tls/、package 文件
+umask 077; for f in owner node recovery; do openssl rand -base64 32 > $f.pass; done
 ```
-
-两台主机的 `.p0-tls/` 必须一致。它们是**测试凭据**，不要用于生产。
-
-### 2.2 各主机启动节点（只监听 loopback）
-
-Node A：
 
 ```bash
-node scripts/serve-node.mjs \
-  --name alice --port 9443 \
-  --origin https://alice.example:8443 \
-  --peer https://hana.example:8444 \
-  --client-dist apps/playground/dist
+node scripts/identity.mjs init --state ./alice-state --id did:web:alice.example.org \
+  --recovery-out /Volumes/offline/alice.recovery.key.json \
+  --world pixel-rooftop=./bundles/pixel-rooftop --passphrase-file owner.pass \
+  --node-passphrase-file node.pass --recovery-passphrase-file recovery.pass
 ```
 
-Node B：
+只有 `node.pass` 会放到节点上。节点口令如果与另外两个相同，工具会拒绝。`recovery.pass` 要与恢复密钥分开存放。
+
+导出给客户端用的信任锚：
 
 ```bash
-node scripts/serve-node.mjs \
-  --name hana --port 9444 \
-  --origin https://hana.example:8444 \
-  --peer https://alice.example:8443
+node scripts/identity.mjs export-pin --state ./alice-state --days 90
 ```
 
-内部端口 9443/9444 可自选；外部 origin 必须保持 `:8443`/`:8444`，因为 RC5 viewer 写死了这两个 origin。防火墙不要暴露 9443/9444。
+把所有身份的信任锚放进一个文件 `{"trust":1,"anchors":[…]}`，并用它构建客户端：
 
-### 2.3 各主机反向代理
-
-Caddy 示例（Node A；Node B 换成 hana/8444/9444）：
-
-```caddyfile
-https://alice.example:8443 {
-  tls /path/to/.p0-tls/alice.crt /path/to/.p0-tls/alice.key
-  reverse_proxy https://127.0.0.1:9443 {
-    transport http {
-      tls_insecure_skip_verify
-    }
-  }
-}
+```bash
+CHOROWEAVE_TRUST_FILE=./trust.json pnpm build
 ```
 
-nginx 等价：
+产物在 `apps/playground/dist-live`。信任锚到期之前以及每次恢复之后都要重新构建。
+
+## 3. 启动节点
+
+把 `alice-state/current/server/` 的内容复制到节点，只允许服务用户读取。然后用 Node 24.24.0 或更新版本运行：
+
+```bash
+node scripts/serve-node.mjs --state /srv/choroweave/server --host 0.0.0.0 --port 443 \
+  --cert /etc/tls/fullchain.pem --key /etc/tls/privkey.pem --passphrase-file /run/secrets/node \
+  --client-dist apps/playground/dist-live
+```
+
+这是最简单的安全方案：节点自己终止 TLS，只接受使用 X25519MLKEM768 的 TLS 1.3。轮换、发布或更换证书后要重启节点。
+
+## 4. 放在反向代理后面
+
+此时代理是 TLS 端点，因此**必须由代理**强制使用该组，否则被录制的流量无法抵御量子计算机。上游证书校验要保持开启。
+
+nginx，使用 OpenSSL 3.5 或更新版本构建：
 
 ```nginx
 server {
-  listen 8443 ssl;
-  server_name alice.example;
-  ssl_certificate     /path/to/.p0-tls/alice.crt;
-  ssl_certificate_key /path/to/.p0-tls/alice.key;
+  listen 443 ssl;
+  server_name alice.example.org;
+  ssl_certificate     /etc/tls/fullchain.pem;
+  ssl_certificate_key /etc/tls/privkey.pem;
+  ssl_protocols       TLSv1.3;
+  ssl_ecdh_curve      X25519MLKEM768;
   location / {
     proxy_pass https://127.0.0.1:9443;
-    proxy_ssl_verify off;
+    proxy_ssl_protocols TLSv1.3;
+    proxy_ssl_conf_command Groups X25519MLKEM768;
+    proxy_ssl_server_name on;
+    proxy_ssl_name alice.example.org;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/tls/upstream-ca.pem;
     proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
 }
 ```
 
-LAN 验证可使用夹具证书（客户端安装夹具 CA 或用 SPKI pin），也可签发自己的 LAN CA 并同步更新 `.p0-tls/trust.json`。外部 origin 字符串必须保持 `https://alice.example:8443` / `https://hana.example:8444`。
+Caddy 2.10 或更新版本：站点使用 `tls … { protocols tls1.3; curves x25519mlkem768 }`，上游使用 `tls_server_name` 和 `tls_trust_pool`。绝不要使用 `tls_insecure_skip_verify`。
 
-### 2.4 客户端 DNS / hosts
+节点以 `--port 9443 --trusted-proxy 127.0.0.1` 启动。不加该参数时，所有访客会共用一份限流额度。代理不得压缩、改写或缓存响应。
 
-```text
-192.168.1.10 alice.example
-192.168.1.11 hana.example
-```
+## 5. 从外部检查
 
-换成实际 LAN IP。Node 的 DNS 查询与 Chrome 都必须能解析；单客户端用 `/etc/hosts` 足够。浏览器安装 `.p0-tls/ca.crt`，或在自动化参数里用 `--ignore-certificate-errors-spki-list=<pin>`（不要作为全局浏览器设置）。
-
-### 2.5 验证
+第一条命令必须成功，后两条必须失败。它们需要 OpenSSL 3.5 的命令行；macOS 自带的 `openssl` 是 LibreSSL，做不到。
 
 ```bash
-# 在客户端
-curl --cacert .p0-tls/ca.crt --resolve alice.example:8443:192.168.1.10 \
-  https://alice.example:8443/.well-known/weave-node.json
-curl --cacert .p0-tls/ca.crt --resolve hana.example:8444:192.168.1.11 \
-  https://hana.example:8444/.well-known/weave-node.json
+openssl s_client -connect alice.example.org:443 -tls1_3 -groups X25519MLKEM768 </dev/null
 ```
-
-然后跑远程性能驱动：
 
 ```bash
-export P0_PERF_REMOTE=1 P0_PERF_PROFILE=lan
-export P0_URL=https://alice.example:8443/
-export P0_NODE_A_ORIGIN=https://alice.example:8443
-export P0_NODE_B_ORIGIN=https://hana.example:8444
-export P0_HOST_RESOLVER="MAP alice.example 192.168.1.10,MAP hana.example 192.168.1.11"
-export P0_SPKI_PINS="<alice-pin>,<hana-pin>"   # pnpm tls:fixture 输出
-export P0_PERF_CA=.p0-tls/ca.crt                # Node 侧 TLS 探测
-
-node scripts/perf-p0.mjs --validate-only        # 只验证 client/A/B 的 DNS + TLS
-node scripts/perf-p0.mjs --strict               # 真实采样；超预算返回非零
+openssl s_client -connect alice.example.org:443 -tls1_3 -groups X25519 </dev/null
 ```
 
-`--validate-only` 通过只证明 DNS/TLS 可达与地址分类，**不证明**浏览器走了预期网络路径、端点提供正确世界，或性能达标。
+```bash
+openssl s_client -connect alice.example.org:443 -tls1_2 </dev/null
+```
 
-## 3. G0 要记录什么
+然后用 `P0_PERF_REMOTE=1` 运行浏览器测量，变量见 [`scripts/perf-p0.mjs`](../scripts/perf-p0.mjs)。`--validate-only` 只证明 DNS 与 TLS 可用。
 
-使用 [`g0-evidence.md`](g0-evidence.md)，附上：
+## 6. 公网主机的已知限制
 
-1. 部署信息：两个 origin、主机/IP、代理、证书签发者、DNS 解析方式。
-2. `perf-p0` 报告的 `remoteTopology`（client/A/B 地址 + TLS 协议/cipher/authorized）。
-3. 浏览器性能报告（`perf-p0-lan-headed.json` / headless），N、冷/热 p50/p95、重启恢复。
-4. 外部开发者功能复现：套件通过数 + 统一报告。
-5. RC commit/tag 与 CI run。
+P0 查看器仍然只打开两个固定世界（`apps/playground/src/main.js` 中的 `LIVE`：`alice.example:8443` 和 `hana.example:8444`）。LAN 测试可以把这两个名字映射到主机。公网域名需要对查看器做一处小改动来选择起始世界，这不属于本次安全工作。
 
-## 4. 公网部署：RC5 的阻塞点与所需改动
+## 7. 检查清单
 
-RC5 无法直接服务真实公网域名，原因如下：
+- [ ] 恢复密钥已离线保存，并有第二份副本。
+- [ ] 没有任何主机持有 `owner/` 目录或 CA 密钥。
+- [ ] 只开放 TLS 端口；内部节点端口只监听回环。
+- [ ] 时钟已同步。描述符允许 120 秒偏差。
+- [ ] 信任锚的到期日已记入日历。
+- [ ] 日志中不含 arrive token 或 secret。
+- [ ] 已设置限额：`P0_RATE_LIMIT`（每 10 秒 60 次）、`P0_SESSION_QUOTA`（每 10 分钟 3 次）、`P0_TOKEN_TTL_MS`（5000）。
 
-| 阻塞点 | 位置 |
-|---|---|
-| Viewer 写死 `alice.example:8443` / `hana.example:8444` | `apps/playground/src/main.js`（`LIVE`） |
-| 节点 ID/世界映射固定为 alice/hana | `scripts/serve-node.mjs`（`worldId`、`did:web`） |
-| `.example` 保留、夹具 CA 不被公网信任 | 测试夹具 |
-| Node 只绑定 `127.0.0.1` | `scripts/serve-node.mjs`（`server.listen`） |
-| Manifest 重写固定 `.example` origins | `scripts/serve-node.mjs`（`ORIGINS`） |
-
-**公网验证需要 deployment profile**（计划为新 RC，晚于 RC5；它会改运行时文件，因此必须新 tag + 全量重跑）：
-
-1. 客户端 origin 提供 `/p0/deployment.json`（或扩展 `/p0/trust.json`）：
-   ```json
-   {
-     "worlds": {
-       "pixel-rooftop": "https://alice.example.org/worlds/pixel-rooftop/world.json",
-       "neon-alley": "https://hana.example.org/worlds/neon-alley/world.json"
-     },
-     "origins": {
-       "https://alice.example.org": { "publicJwk": { "...": "..." }, "spkiSha256": "..." },
-       "https://hana.example.org":  { "publicJwk": { "...": "..." }, "spkiSha256": "..." }
-     }
-   }
-   ```
-2. Viewer bootstrap 读取 `worlds`，替代硬编码映射（协议行为不变）。
-3. `serve-node` 支持 `--origin`、`--world`、`--peer-origin`、`--cert`、`--key`、`--node-key`、`--trust-file`、`--bind`/`--http`（反代后），并按部署映射重写 manifest。
-4. 生产身份生成器创建 ed25519 节点密钥 + trust anchors（不是夹具 CA）；真实 TLS 证书（Let's Encrypt 或自有 CA）在代理 443/8443 终止。
-5. 然后用同一 `perf-p0` 远程驱动 + 真实 origin；公网可信证书无需 host resolver/SPKI pin。
-
-在该 profile 落地前，**不要用 RC5 声称公网性能证据**。公网运行是新 RC 决策，不是配置微调。
-
-## 5. 运维检查
-
-- [ ] 防火墙只开放代理端口（8443/8444 或 443）；内部节点端口保持 loopback。
-- [ ] 时钟同步（token TTL 很短，`expiresAt` 是毫秒）。
-- [ ] 限流/配额：`P0_RATE_LIMIT`（默认 60/10s）、`P0_SESSION_QUOTA`（默认 3/10min）、`P0_TOKEN_TTL_MS`（默认 5000）。
-- [ ] TLS 1.2+；不使用全局 `--ignore-certificate-errors`。
-- [ ] 信任锚带外分发并 pin；不复用夹具密钥。
-- [ ] 备份节点密钥；夹具的 `rotate-node-key.mjs` 不适用于生产轮换（生产轮换需 deployment profile 流程）。
-- [ ] 访问日志 + 错误监控；token 是不透明凭据，不要记录。
+作为 G0 证据时，按 [`g0-evidence.md`](g0-evidence.md) 记录拓扑、证书签发者、TLS 组、提交和结果。

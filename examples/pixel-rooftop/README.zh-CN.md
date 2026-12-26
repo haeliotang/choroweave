@@ -9,7 +9,8 @@
 
 | 文件 | 作用 |
 |---|---|
-| [`world.json`](world.json) | 世界描述符（World Manifest），SHP 的公开契约。已用**演示用 ed25519 密钥签名**（私钥签发后即丢弃）。 |
+| [`world.json`](world.json) | 世界描述符（World Manifest），SHP 的公开契约。未签名的可读源。 |
+| [`signed/`](signed/) | 同一清单用**一次性混合密钥**签名的版本（SHP v0.2），附身份日志和 pin。私钥已丢弃。 |
 | [`world.dsl.json`](world.dsl.json) | 编译器中间表示（Spatial-DSL）源文件，`parts` 为一等字段；含 tacitweave ISS 快照与可复现的 `inputHash`。 |
 | `README.md` | 英文说明（主版本）。 |
 | `README.zh-CN.md` | 本文件。 |
@@ -46,7 +47,7 @@
 chora compile ./world.dsl.json --out ./bundle --tier standard --sign ./key.json
 ```
 
-编译后由 S9 `emit` 写入真实资产摘要、`entry.sha256`、`bundleDigest`，并用作者密钥重新签名（替换本目录的演示签名）。`world.dsl.json` 与 `world.json` 的字段/枚举/跨字段一致性由 [`scripts/validate.mjs`](../../scripts/validate.mjs) 校验。
+编译后由 S9 `emit` 写入真实资产摘要、`entry.digest`，并用作者密钥签名。`world.dsl.json` 与 `world.json` 的字段/枚举/跨字段一致性由 [`scripts/validate.mjs`](../../scripts/validate.mjs) 校验。
 
 ## 关键数字
 

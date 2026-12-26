@@ -1,29 +1,25 @@
 {
-  "schemaVersion": "0.1",
+  "schemaVersion": "0.2",
   "id": "https://alice.example/worlds/pixel-rooftop/world.json",
   "title": "像素天台 · Pixel Rooftop",
   "description": "黄昏的日式公寓天台：低桌、红色坐垫凳、一台会放 Lo-Fi 的老收音机；北墙上一扇发光的门通往「夜行小巷」。P1 旗舰示例世界。",
   "author": {
     "name": "Alice",
     "url": "https://alice.example",
-    "did": "did:web:alice.example",
-    "jwk": {
-      "kty": "OKP",
-      "crv": "Ed25519",
-      "x": "lYR2XltyhzAAVCeCCkWsbGLG7G5PIaEQCu80z78DZ60"
-    }
+    "did": "did:web:alice.example"
   },
   "license": "CC-BY-4.0",
   "createdAt": "2026-11-07T09:31:00Z",
   "updatedAt": "2026-11-07T09:31:00Z",
   "protocol": {
     "name": "SHP",
-    "version": "0.1"
+    "version": "0.2"
   },
   "entry": {
     "scene": "scene/world.glb",
     "format": "gltf-2.0",
-    "interactivity": "KHR_interactivity"
+    "interactivity": "KHR_interactivity",
+    "digest": "sha256:12a3d5e8b08af90999da86da8912947e66eeb095100f9a6be64e73a5828c8231"
   },
   "spawn": {
     "node": "spawn_default",
@@ -100,7 +96,8 @@
       "entity": "neon_door",
       "title": "夜行小巷",
       "target": {
-        "url": "https://hana.example/worlds/neon-alley/world.json"
+        "url": "https://hana.example/worlds/neon-alley/world.json",
+        "issuer": "did:web:hana.example"
       },
       "anchor": {
         "spawnNode": "spawn_default",
@@ -141,12 +138,5 @@
     "allowGuests": true,
     "policyUrl": "https://alice.example/policies/rooftop",
     "reportUrl": "https://alice.example/report"
-  },
-  "signature": {
-    "alg": "ed25519",
-    "keyId": "did:web:alice.example",
-    "canonicalization": "RFC8785-JCS",
-    "value": "lHCBdlwa75yQ4tKPk8WbX97QcGgXI_qeKLEgp8h5B45EfnMRfg1V6WKeyeDWDx2Mu7QKEt0CjZnZGLiTbuuVDA",
-    "signedAt": "2026-11-07T09:31:05Z"
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@choroweave/check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -10,5 +10,8 @@
     "test": "node --test test/p0.test.mjs"
   },
   "license": "Apache-2.0",
-  "author": "Inceptless <support@inceptless.com>"
+  "author": "Inceptless <support@inceptless.com>",
+  "dependencies": {
+    "@choroweave/crypto": "workspace:*"
+  }
 }

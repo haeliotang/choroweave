@@ -9,13 +9,15 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "@babylonjs/loaders/glTF";
+import { checkManifest } from "@choroweave/crypto";
+import { createTrust, fetchBytes, newArriveProof, openScene, randomId } from "./trust.js";
 
 /**
  * P0 playground: load a World Bundle, roam, and traverse a CHW_portal.
- * Two modes:
- *  - fixture (default): local /worlds paths, no network trust required.
- *  - live (?live=1): real HTTPS node origins, signed descriptors pinned by
- *    fixtures/p0 trust anchors, one-time arrive token, strict fetch.
+ * The mode is fixed when the client is built, never by the URL:
+ *  - fixture (default build and `pnpm dev`): local unsigned /worlds paths only.
+ *  - live (built with CHOROWEAVE_TRUST_FILE): real HTTPS nodes, everything
+ *    verified against the compiled-in trust anchors, one-time arrive tokens.
  */
 
 const FIXTURES = {
@@ -30,7 +32,8 @@ const SHORT_IDS = { "pixel-rooftop": "/pixel-rooftop/world.json", "neon-alley": 
 const PORTAL_RADIUS = 3.4;
 const PREFETCH_RADIUS = 7.0;
 const params = new URLSearchParams(location.search);
-const IS_LIVE = params.has("live");
+const TRUST_FILE = __CHOROWEAVE_TRUST__; // null in fixture builds
+const IS_LIVE = TRUST_FILE !== null;
 const FAIL_DEMO = params.has("failPortal");
 const DEFAULT_LIMIT = 8 * 1024 * 1024;
 
@@ -66,81 +69,20 @@ function showToast(message) {
   toastTimer = setTimeout(() => ui.toast.classList.remove("show"), 7000);
 }
 
-function canonical(v) {
-  if (v === null || typeof v !== "object") return JSON.stringify(v);
-  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
-  return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
-}
-function b64u(s) { return Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)); }
-
-async function bootstrapTrust() {
-  const res = await fetch("/p0/trust.json", { cache: "no-store" });
-  if (!res.ok) throw new Error("trust fixture unavailable (/p0/trust.json)");
-  const doc = await res.json();
-  state.trust = doc.origins || {};
-  if (!Object.keys(state.trust).length) throw new Error("trust fixture has no origins");
-}
-
-function assertTrusted(origin) {
-  if (!IS_LIVE) return;
-  if (!state.trust?.[origin]) throw new Error(`origin ${origin} is not in the local trust fixture (SSRF guard)`);
-}
-
-async function verifyNode(origin) {
-  assertTrusted(origin);
-  const res = await fetch(`${origin}/.well-known/weave-node.json`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`node descriptor HTTP ${res.status}`);
-  const doc = await res.json();
-  const anchor = state.trust[origin];
-  const { signature, ...rest } = doc;
-  if (!signature || signature.alg !== "ed25519") throw new Error("node descriptor signature missing");
-  if (doc.node?.publicKey?.x !== anchor.publicJwk.x) throw new Error("node key does not match pinned trust anchor");
-  if (doc.node?.origin !== origin) throw new Error("node origin mismatch");
-  const key = await crypto.subtle.importKey("jwk", { kty: "OKP", crv: "Ed25519", x: anchor.publicJwk.x }, { name: "Ed25519" }, false, ["verify"]);
-  const ok = await crypto.subtle.verify("Ed25519", key, b64u(signature.value), new TextEncoder().encode(canonical(rest)));
-  if (!ok) throw new Error("node descriptor signature invalid");
-  return doc;
-}
-
-function assertManifest(manifest) {
-  const require = (cond, msg) => { if (!cond) throw new Error(`invalid world manifest: ${msg}`); };
-  require(manifest && typeof manifest === "object", "root must be an object");
-  require(manifest.schemaVersion === "0.1", "unsupported schemaVersion");
-  require(/^https:\/\//.test(manifest.id || ""), "id must be https URL");
-  require(manifest.protocol?.name === "SHP" && manifest.protocol?.version === "0.1", "protocol must be SHP 0.1");
-  require(/^scene\/[A-Za-z0-9._/-]+\.glb$/.test(manifest.entry?.scene || ""), "entry.scene must be a scene/*.glb path");
-  require(Array.isArray(manifest.spawn?.position) && manifest.spawn.position.length === 3, "spawn.position must be [x,y,z]");
-  require(Array.isArray(manifest.portals), "portals must be an array");
-  return manifest;
+/** Fixture mode only: worlds come from the same origin as the client and carry no signature. */
+async function fetchLocalManifest(url) {
+  const manifest = JSON.parse(new TextDecoder().decode(await fetchBytes(new URL(url, location.href).href, 65536)));
+  return checkManifest(manifest, manifest.id);
 }
 
 function resolveLocal(canonicalUrl) {
-  if (IS_LIVE) {
-    const u = new URL(canonicalUrl);
-    if (u.protocol !== "https:") throw new Error("target must be https");
-    assertTrusted(u.origin);
-    return canonicalUrl;
-  }
-  const local = FIXTURES[canonicalUrl];
-  if (local) return local;
-  const u = new URL(canonicalUrl);
-  if (u.origin === location.origin) return u.pathname;
-  throw new Error(`target domain ${u.host} is not mapped by the local P0 fixture`);
+  if (IS_LIVE) return canonicalUrl;
+  return FIXTURES[canonicalUrl] ?? (() => { throw new Error("target is not part of the local P0 fixture"); })();
 }
 
-async function fetchManifest(url) {
-  if (IS_LIVE) {
-    const u = new URL(url);
-    assertTrusted(u.origin);
-    if (u.origin !== new URL(state.active?.canonicalId || url).origin) await verifyNode(u.origin);
-  }
-  const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok) throw new Error(`manifest HTTP ${res.status}`);
-  return assertManifest(await res.json());
-}
-
-async function loadWorld(url, canonicalHint) {
-  const manifest = await fetchManifest(url);
+async function loadWorld(url, { issuer, canonicalHint } = {}) {
+  const manifest = IS_LIVE ? await state.trust.openWorld(url, { issuer }) : await fetchLocalManifest(url);
+  const sceneBytes = await openScene(new URL(manifest.entry.scene, new URL(url, location.href)).href, manifest.entry.digest);
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   scene.clearColor = new Color4(0.04, 0.05, 0.08, 1);
@@ -167,9 +109,8 @@ async function loadWorld(url, canonicalHint) {
   camera.attachControl(canvas, true);
   scene.activeCamera = camera;
 
-  const base = url.slice(0, url.lastIndexOf("/") + 1);
   try {
-    const container = await LoadAssetContainerAsync(base + manifest.entry.scene, scene);
+    const container = await LoadAssetContainerAsync(sceneBytes, scene, { pluginExtension: ".glb" });
     container.addAllToScene();
   } catch (err) {
     scene.dispose();
@@ -238,72 +179,46 @@ function openPortalDialog(world) {
   ui.dialog.showModal();
 }
 
-function accountPrefetch(bytes) {
-  if (budget.used + bytes > budget.limit) {
-    budget.aborted = true;
-    return { ok: false, code: "E_PREFETCH_BUDGET", used: budget.used, limit: budget.limit };
-  }
-  budget.used += bytes;
-  return { ok: true, used: budget.used, limit: budget.limit };
-}
-
+/** `/nodes/{radio}/translation` allows exactly the node named radio. */
 function tryWritePointer(pointer) {
   const wl = state.active?.manifest?.capabilities?.sync?.whitelist || [];
-  const suffixFor = (p) => p.split("/").slice(3).join("/");
-  const ok = wl.some((p) => {
-    const m = p.match(/^\/nodes\/\{([A-Za-z_][A-Za-z0-9_]*)\}\/(.+)$/);
-    if (m) return new RegExp(`^/nodes/[^/]+/${suffixFor(p)}$`).test(pointer);
-    return p === pointer;
-  });
-  return { ok, pointer };
+  return { ok: wl.some((p) => p.replace(/^\/nodes\/\{([A-Za-z_][A-Za-z0-9_]*)\}\//, "/nodes/$1/") === pointer), pointer };
 }
 
+const PREFETCH_RETRY_MS = 30_000;
 async function prefetch(world) {
   const portal = world.portal;
-  if (!portal || state.prefetched.has(portal.target.url)) return;
-  state.prefetched.set(portal.target.url, "inflight");
+  if (!portal || portal.policy?.prefetch === "none") return;
+  const url = portal.target.url, last = state.prefetched.get(url);
+  if (last && !(last.failedAt && Date.now() - last.failedAt > PREFETCH_RETRY_MS)) return;
+  state.prefetched.set(url, { inflight: true });
   try {
-    if (!IS_LIVE) {
-      const manifest = await fetchManifest(resolveLocal(portal.target.url));
-      state.prefetched.set(portal.target.url, { manifest });
-      return;
-    }
-    const target = new URL(portal.target.url);
-    assertTrusted(target.origin);
-    await verifyNode(target.origin);
-    const res = await fetch(portal.target.url, { cache: "no-store" });
-    if (!res.ok) throw new Error(`prefetch HTTP ${res.status}`);
-    const text = await res.text();
-    const accounted = accountPrefetch(new TextEncoder().encode(text).length);
-    state.prefetched.set(portal.target.url, accounted.ok ? { text } : { aborted: accounted.code });
-  } catch {
-    state.prefetched.delete(portal.target.url);
+    if (IS_LIVE) await state.trust.openWorld(url, { issuer: portal.target.issuer, budget });
+    else await fetchLocalManifest(resolveLocal(url));
+    state.prefetched.set(url, { ok: true });
+  } catch (err) {
+    if (err.code === "E_PREFETCH_BUDGET") { budget.aborted = true; state.prefetched.set(url, { aborted: err.code }); }
+    else state.prefetched.set(url, { failedAt: Date.now() });
   }
 }
 
-async function arrive(origin, targetWorld) {
-  assertTrusted(origin);
-  const sessionId = crypto.randomUUID();
-  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const res = await fetch(`${origin}/arrive`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ targetWorld, sessionId, nonce }),
-  });
+async function postJson(url, body) {
+  const res = await fetch(url, { method: "POST", redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15_000), headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const doc = await res.json();
   if (!res.ok) throw Object.assign(new Error(`arrive failed: ${doc.error || res.status}`), { code: doc.error });
-  const consumed = await fetch(`${origin}/arrive/consume`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ token: doc.token }),
-  });
-  const c = await consumed.json();
-  if (!consumed.ok) throw new Error(`token rejected: ${c.error || consumed.status}`);
-  return { token: doc.token, sessionId };
+  return doc;
+}
+async function arrive(origin, targetWorld) {
+  const sessionId = randomId(), { secret, proofHash } = await newArriveProof();
+  const { token } = await postJson(`${origin}/arrive`, { targetWorld, sessionId, nonce: randomId(), proofHash });
+  const granted = await postJson(`${origin}/arrive/consume`, { token, secret });
+  if (granted.world !== targetWorld || granted.sessionId !== sessionId) throw new Error("node granted another world or session");
+  return { sessionId };
 }
 
-async function traverse(portal, opts = {}) {
-  if (opts.gesture === false) throw Object.assign(new Error("E_GESTURE_REQUIRED"), { code: "E_GESTURE_REQUIRED" });
+async function traverse(portal) {
+  // The browser's own record of a recent click or key press; no caller can claim one.
+  if (!navigator.userActivation.isActive) throw Object.assign(new Error("E_GESTURE_REQUIRED"), { code: "E_GESTURE_REQUIRED" });
   if (state.busy) return;
   state.busy = true;
   showLoading(`traversing to ${portal.title || "target world"}…`);
@@ -314,8 +229,7 @@ async function traverse(portal, opts = {}) {
     let singlePlayer = false;
     if (IS_LIVE) {
       const target = new URL(portal.target.url);
-      assertTrusted(target.origin);
-      await verifyNode(target.origin);
+      await state.trust.openNode(target.origin); // before anything is sent to the target
       try {
         await arrive(target.origin, portal.target.url);
       } catch (err) {
@@ -328,7 +242,7 @@ async function traverse(portal, opts = {}) {
       }
     }
     const local = resolveLocal(portal.target.url);
-    next = await loadWorld(local, portal.target.url);
+    next = await loadWorld(local, { issuer: portal.target.issuer, canonicalHint: portal.target.url });
     next.singlePlayer = singlePlayer;
     state.active = next;
     if (previous && previous !== next) previous.scene.dispose();
@@ -377,10 +291,8 @@ async function boot() {
   showLoading("loading world…");
   try {
     if (IS_LIVE) {
-      await bootstrapTrust();
-      const bootUrl = LIVE[short] || LIVE["pixel-rooftop"];
-      await verifyNode(new URL(bootUrl).origin);
-      state.active = await loadWorld(bootUrl);
+      state.trust = await createTrust(TRUST_FILE);
+      state.active = await loadWorld(LIVE[short] || LIVE["pixel-rooftop"]);
     } else {
       state.active = await loadWorld(SHORT_IDS[short] || SHORT_IDS["pixel-rooftop"]);
     }
@@ -399,10 +311,9 @@ async function boot() {
       singlePlayer: Boolean(state.active?.singlePlayer),
       prefetched: [...state.prefetched.keys()],
       budget: { used: budget.used, limit: budget.limit, aborted: budget.aborted },
-      trust: state.trust ? Object.keys(state.trust) : [],
+      trust: state.trust?.anchors ?? [],
     }),
     traverse: () => (state.active?.portal ? traverse(state.active.portal) : Promise.reject(new Error("no portal"))),
-    autoTraverse: () => (state.active?.portal ? traverse(state.active.portal, { gesture: false }) : Promise.reject(new Error("no portal"))),
     enterDialog: () => (state.active ? openPortalDialog(state.active) : null),
     teleportToPortal: () => {
       const w = state.active;
@@ -418,7 +329,7 @@ async function boot() {
       c.computeWorldMatrix(true);
       return { position: c.position.asArray(), forward: c.getDirection(Vector3.Forward(true)).asArray() };
     },
-    prefetchTest: (bytes) => accountPrefetch(bytes),
+    lowerPrefetchLimit: (bytes) => { budget.limit = Math.min(budget.limit, bytes); },
     tryWritePointer,
   };
   window.dispatchEvent(new CustomEvent("p0-ready"));

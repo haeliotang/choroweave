@@ -2,7 +2,7 @@
 
 English (primary): [`README.md`](README.md)。
 
-当前 v0.1 方案的 16 条 ADR 记录在 [`../02-tech-selection.md`](../02-tech-selection.md) 的 §1（总表）与 §3（逐条论证），包括背景、证据、代价、复盘信号与未决问题。
+当前 v0.1 方案的 17 条 ADR 记录在 [`../02-tech-selection.md`](../02-tech-selection.md) 的 §1（总表）与 §3（逐条论证），包括背景、证据、代价、复盘信号与未决问题。
 
 ## 变更流程
 
@@ -32,3 +32,4 @@ English (primary): [`README.md`](README.md)。
 | ADR-14 | 许可分层；DCO → CLA；AGPL §13 源码入口 | `02` §1/§3 · [`ADR-0014-license-layer-split.md`](ADR-0014-license-layer-split.md) |
 | ADR-15 | 门户 `anchor` 为目标世界落点；`rotationY` 0 度朝 +Z（需新 RC） | `02` §1 · [`ADR-0015-portal-anchor-and-spawn-facing.md`](ADR-0015-portal-anchor-and-spawn-facing.md) |
 | ADR-16 | 落点优先级由目标世界决定，`anchor.spawnNode` 只用于选择入口（无需新 RC） | `02` §1 · [`ADR-0016-landing-precedence.md`](ADR-0016-landing-precedence.md) |
+| ADR-17 | 密码敏捷性、混合签名、身份与密钥解耦；SHP 0.2（需要新 RC） | `02` §1 · [`ADR-0017-crypto-agility-and-hybrid-signatures.md`](ADR-0017-crypto-agility-and-hybrid-signatures.md) |

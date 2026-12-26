@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "shp-rust-verifier"
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Independent SHP v0.2 verifier, written from the specification and the test vectors only"
+publish = false
+
+# Stand-alone: not a member of any surrounding workspace.
+[workspace]
+
+[dependencies]
+base64 = "=0.22.1"
+ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["fast"] }
+hex = "=0.4.3"
+ml-dsa = { version = "=0.1.3", default-features = false }
+ryu-js = "=1.0.3"
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
+sha2 = "=0.11.3"
+slh-dsa = { version = "=0.2.0", default-features = false }

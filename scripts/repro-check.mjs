@@ -7,13 +7,14 @@ import { createServer } from "node:net";
 import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkRuntime, MINIMUM, RECOMMENDED } from "./lib/runtime.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const checks = [];
 const check = (name, ok, detail = "") => { checks.push({ name, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`); };
 
-const major = Number(process.versions.node.split(".")[0]);
-check("Node >= 24", major >= 24, process.version);
+try { const r = checkRuntime({ quiet: true }); check(`Node >= ${MINIMUM.join(".")}`, true, r.outdated ? `${process.version}; ${RECOMMENDED.join(".")} or newer has security fixes` : process.version); }
+catch (error) { check(`Node >= ${MINIMUM.join(".")}`, false, error.message); }
 try { execFileSync("pnpm", ["--version"], { stdio: "ignore" }); check("pnpm available", true); } catch { check("pnpm available", false, "install pnpm 10.x"); }
 try { execFileSync("openssl", ["version"], { stdio: "ignore" }); check("openssl available", true); } catch { check("openssl available", false, "needed by tls-fixture"); }
 check("workspace package.json", existsSync(join(ROOT, "package.json")));

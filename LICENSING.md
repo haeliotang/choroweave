@@ -11,10 +11,13 @@ choroweave uses a layered licence model: the protocol and its verification surfa
 | `apps/playground/` — reference viewer/runtime | `AGPL-3.0-or-later` | application/runtime; network use must offer corresponding source (§13) |
 | `scripts/` — node service, fixtures, build, E2E and operations tooling | `AGPL-3.0-or-later` | application/operations code; not a contract for third-party implementers |
 | `packages/check/` — `weave-check` conformance checker | `Apache-2.0` | an independent verifier that third parties must be able to reuse and embed |
+| `packages/crypto/` — SHP signature, identity and key storage layer | `Apache-2.0` | independent clients and nodes need the same verification code |
+| `conformance/` — independent Rust verifier | `Apache-2.0` | second implementation of the protocol contract |
 | `schemas/` — `world.json`, Spatial-DSL and implicit-spec schemas | `Apache-2.0` | protocol contract types; independent implementations need them without copyleft |
 | `fixtures/` — conformance cases, traversal vectors, P0 test data | `Apache-2.0` | test vectors must be reusable by any implementation (frozen bytes) |
-| `docs/` — specification, design, research and guides | `CC-BY-4.0` | documentation |
-| `README.md`, `README.zh-CN.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CLA.md`, `NOTICE`, `LICENSING.md` | `CC-BY-4.0` | project prose; `CLA.md` is copied verbatim |
+| `fixtures/shp-0.2/kat/` — official test vectors | `LicenseRef-NIST-Software` (ACVP), `BSD-3-Clause` (RFC 10073) | third-party data; each file names its source |
+| `docs/`, `security/` — specification, design, research and guides | `CC-BY-4.0` | documentation |
+| `README.md`, `README.zh-CN.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CLA.md`, `NOTICE`, `LICENSING.md`, `AGENTS.md` | `CC-BY-4.0` | project prose; `CLA.md` is copied verbatim |
 | `worlds/`, `examples/` — example worlds and assets | `CC-BY-4.0` (as declared in each `world.json`) | creative assets; P0 manifests declare CC-BY-4.0 |
 | `assets/brand/` — logo and brand identifiers | `LicenseRef-Inceptless-Brand` | brand assets are excluded from the open-source licences |
 | `.github/` — CI, issue and PR templates | `AGPL-3.0-or-later` (PR template prose: CC-BY-4.0) | operations code / contribution prose |

@@ -3,6 +3,7 @@
 > 范围：**P0-1**（两个世界 + 运行时）、**P0-2**（真实双节点 HTTPS 握手 + 加固）、**P0-3**（统一一致性报告）、**P0-4**（外部复现 runbook；外部执行仍待完成）。
 > **P0 验收（外部复现 + LAN/公网性能证据）尚未达成**，G0 仍未授予，目标日期 **2027-01-25**。工程实现已完成；RC/验收分离见 [`p0-rc.md`](p0-rc.md)。候选 tag：`p0-rc5`（运行时基线 `f8d19a0`）。
 > English (primary): [`en/p0-status.md`](en/p0-status.md)
+> **SHP v0.2（分支 `security/pqc-migration`，[ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)）改变了运行时。** 本页的结果与命令描述的是 `p0-rc5`。当前代码见 [`VERIFICATION-REPORT.md`](../security/VERIFICATION-REPORT.md)。外部验证之前需要新的 RC。
 
 ## 已实现
 

@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 // SPDX-License-Identifier: Apache-2.0
+import { isWorldUrl, originForDid } from "@choroweave/crypto";
+
 /**
  * Minimal SHP world.json validator for P0.
  * Intentionally hand-written (zero deps) and scoped to the fields exercised by
@@ -11,7 +13,6 @@ const HANDOFF = ["same-instance", "cross-instance", "new-session"];
 const CONFIRM = ["always", "once", "never"];
 const PREFETCH = ["none", "gaze", "proximity", "eager"];
 const RATINGS = ["general", "teen", "mature"];
-const TARGET_SCHEME = /^https:\/\/[^\s]+$/;
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 const isStr = (v) => typeof v === "string" && v.length > 0;
@@ -24,18 +25,21 @@ export function validateManifest(manifest, { distributionUrl } = {}) {
   const warn = (m) => warnings.push(m);
 
   if (!isObj(manifest)) return { errors: ["manifest must be an object"], warnings };
-  if (manifest.schemaVersion !== "0.1") err("schemaVersion must be 0.1");
-  if (!TARGET_SCHEME.test(manifest.id || "")) err("id must be an https URL");
-  if (distributionUrl && manifest.id !== distributionUrl) warn(`id (${manifest.id}) differs from distribution URL (${distributionUrl})`);
+  if (manifest.schemaVersion !== "0.2") err("schemaVersion must be 0.2");
+  if (!isWorldUrl(manifest.id)) err("id must be a canonical public https URL");
+  if (distributionUrl && manifest.id !== distributionUrl) err(`id (${manifest.id}) differs from distribution URL (${distributionUrl})`);
   if (!isStr(manifest.title)) err("title is required");
   if (!isStr(manifest.author?.name)) err("author.name is required");
   if (!isStr(manifest.license)) err("license is required");
   if (!isStr(manifest.createdAt)) err("createdAt is required");
   if (manifest.protocol?.name !== "SHP") err("protocol.name must be SHP");
-  if (manifest.protocol?.version !== "0.1") {
-    errors.push(`unsupported SHP version ${manifest.protocol?.version ?? "(missing)"} (major mismatch)`);
+  if (manifest.protocol?.version !== "0.2") {
+    errors.push(`unsupported SHP version ${manifest.protocol?.version ?? "(missing)"} (each 0.x minor is separate)`);
   }
-  if (!/^scene\/[A-Za-z0-9._/-]+\.glb$/.test(manifest.entry?.scene || "")) err("entry.scene must be scene/*.glb");
+  if (!isStr(manifest.entry?.scene) || !/^scene\/([A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.glb$/.test(manifest.entry.scene)) err("entry.scene must be scene/*.glb without dot segments");
+  if (!isStr(manifest.entry?.digest) || !/^sha256:[a-f0-9]{64}$/.test(manifest.entry.digest)) err("entry.digest is required (sha256:<hex>)");
+  for (const old of ["signature", "bundleDigest"]) if (old in manifest) err(`${old} is not part of SHP 0.2`);
+  if (manifest.proof !== undefined && manifest.author?.did !== manifest.proof?.issuer) err("author.did must equal proof.issuer");
   if (manifest.entry?.format !== "gltf-2.0") err("entry.format must be gltf-2.0");
   if (!isStr(manifest.spawn?.node)) err("spawn.node is required");
   if (!isPos(manifest.spawn?.position)) err("spawn.position must be [x,y,z]");
@@ -86,8 +90,8 @@ export function validateManifest(manifest, { distributionUrl } = {}) {
       else if (ids.has(p.id)) err(`${at}.id duplicated`);
       else ids.add(p.id);
       if (!/^[a-z][a-z0-9_]{1,63}$/.test(p.entity || "")) err(`${at}.entity invalid`);
-      if (!TARGET_SCHEME.test(p.target?.url || "")) err(`${at}.target.url must be https`);
-      if (p.target?.sha256 && !/^[a-f0-9]{64}$/.test(p.target.sha256)) err(`${at}.target.sha256 invalid`);
+      if (!isEnterableTarget(p.target?.url)) err(`${at}.target.url must be a canonical public https URL`);
+      if (!isIdentity(p.target?.issuer)) err(`${at}.target.issuer must be did:web:<host>`);
       if (!isPos(p.anchor?.position)) err(`${at}.anchor.position invalid`);
       if (!isStr(p.anchor?.spawnNode)) err(`${at}.anchor.spawnNode is required`);
       if (!HANDOFF.includes(p.handoff)) err(`${at}.handoff must be ${HANDOFF.join("|")}`);
@@ -112,17 +116,17 @@ export function escapeText(s) {
 }
 
 /** Reject targets that are not public https endpoints (WC-SHP-008). */
-export function isEnterableTarget(url) {
-  if (!TARGET_SCHEME.test(url || "")) return false;
-  let host;
-  try {
-    host = new URL(url).hostname;
-  } catch {
-    return false;
-  }
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return false;
-  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host)) return false;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return false;
-  if (/^\[?::1\]?$/.test(host)) return false;
-  return true;
+export const isEnterableTarget = isWorldUrl;
+const isIdentity = (did) => { try { originForDid(did); return true; } catch { return false; } };
+
+/**
+ * Sync whitelist (WC-SHP-015). On the wire a node is its glTF index, so the
+ * name in `/nodes/{radio}/translation` is resolved through `nodeIndex`.
+ */
+export function isWritable(pointer, whitelist, nodeIndex) {
+  return whitelist.some((pattern) => {
+    const named = /^\/nodes\/\{([A-Za-z_][A-Za-z0-9_]*)\}(\/.+)$/.exec(pattern);
+    if (!named) return pattern === pointer;
+    return Object.hasOwn(nodeIndex, named[1]) && pointer === `/nodes/${nodeIndex[named[1]]}${named[2]}`;
+  });
 }

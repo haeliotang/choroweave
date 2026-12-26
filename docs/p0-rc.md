@@ -4,6 +4,7 @@
 > **SHP v0.1：** 候选冻结——外部验证完成前**不是最终冻结**。
 > G0：**未授予**。目标日期 **2027-01-25**。
 > English (primary): [`en/p0-rc.md`](en/p0-rc.md)
+> **SHP v0.2（分支 `security/pqc-migration`，[ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)）改变了运行时。** 本页的结果与命令描述的是 `p0-rc5`。当前代码见 [`VERIFICATION-REPORT.md`](../security/VERIFICATION-REPORT.md)。外部验证之前需要新的 RC。
 
 ## 1. 状态拆分
 
