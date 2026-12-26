@@ -46,7 +46,7 @@ node scripts/p0-report.mjs                     # 统一 mock/live 报告
 | 状态 | 含义 |
 |---|---|
 | **工程：完成** | P0-1…P0-4 工具已实现；CI 绿；mock/live 分层套件通过 |
-| **G0 验收：未授予** | 缺外部复现；LAN/公网性能档案未测；冷启动证据仅 loopback |
+| **G0 验收：未授予** | 缺外部复现；LAN/公网性能档案未测；`p0-rc6` 的 loopback 性能尚未验证 |
 
 ## 结果（`p0-rc6` 候选，`ea158ea`，本地）
 
@@ -58,10 +58,9 @@ node scripts/p0-report.mjs                     # 统一 mock/live 报告
 | `node-hardening` | **23/23**（各项限制、私有世界、恶意请求、轮换、恢复、停滞连接） | live |
 | `P0_LIVE=1 e2e-p0` | **28/28**（10 次穿越、6 项行为检查、12 项安全检查） | live 浏览器 |
 | 统一报告 | PASS | mock + live，分层标注 |
-| 性能（headed，Metal，采样，strict） | 冷 p50 **0.24s** / p95 **0.25s**；热 p50 **47ms** / p95 **62ms**；strict PASS；重启恢复 PASS | loopback，冷 10 / 热 20 次 |
-| 性能（headless SwiftShader，采样，strict） | 冷 p50 **2.50s** / p95 **2.65s**；热 p50 **292ms** / p95 **492ms**；strict PASS；重启恢复 PASS | loopback，冷 10 / 热 20 次 |
+| 性能（headed 与 headless，strict） | ⬜ `p0-rc6` 尚未验证，见 [`p0-rc.md`](p0-rc.md) §2 | loopback |
 
-冷启动为**每个样本全新浏览器进程**；热切换为同一页面、真实门户 UI。**`--strict` 在超预算/重启失败时返回非零**：本机 headed 与 headless loopback 均通过；与 2026-11-07 旧数字的差异来自环境，见 [`p0-rc.md`](p0-rc.md) §2。LAN/公网档案**未测**；需 `P0_PERF_REMOTE=1` 与真实非 loopback 部署，脚本会校验（public 拒绝私有/loopback 主机）。历史基线（2026-11-07）：`fixtures/p0/perf-baseline.json`；工具：`pnpm perf:p0 --strict`。
+冷启动为**每个样本全新浏览器进程**；热切换为同一页面、真实门户 UI。**`--strict` 在超预算/重启失败时返回非零**。LAN/公网档案**未测**；需 `P0_PERF_REMOTE=1` 与真实非 loopback 部署，脚本会校验（public 拒绝私有/loopback 主机）。历史基线（2026-11-07）：`fixtures/p0/perf-baseline.json`；工具：`pnpm perf:p0 --strict`。
 
 ## 覆盖：mock vs live
 
@@ -85,5 +84,5 @@ node scripts/p0-report.mjs                     # 统一 mock/live 报告
 ## P0-4 剩余
 
 1. 由**未参与开发**的开发者完成外部复现（runbook 已就绪，跟踪 issue [#1](https://github.com/haeliotang/choroweave/issues/1)；执行待完成）。
-2. 在规定的硬件/网络档案上补测 **LAN 与公网性能**；loopback 采样已满足冷/热目标与重启恢复，但不能替代这些档案。
+2. 在规定的硬件/网络档案上补测 **LAN 与公网性能**，并在空闲机器上测量 loopback。
 3. 然后冻结 SHP v0.2，复核覆盖矩阵并评估 G0。

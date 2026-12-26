@@ -27,14 +27,12 @@ P0 is now in **Release Candidate / External Validation**, not feature developmen
 | Protocol vectors | JavaScript **108/108**, Rust **134/134** | cross-language | `fixtures/shp-0.2/`, `conformance/rust-verifier/` |
 | Unified report | PASS, layers separated | mock + live | `pnpm report:p0` |
 | Coverage matrix | 22 cases × layers; 7 mock-only disclosed | — | `fixtures/p0/coverage.json` |
-| Performance — headed loopback (strict) | cold p50 **0.24 s** / p95 **0.25 s**; warm p50 **47 ms** / p95 **62 ms**; strict PASS | loopback | `scripts/perf-p0.mjs --strict` |
-| Performance — headless loopback (strict) | cold p50 **2.50 s** / p95 **2.65 s**; warm p50 **292 ms** / p95 **492 ms**; strict PASS | loopback | `scripts/perf-p0.mjs --strict` |
-| Target restart recovery | rollback before restart + successful retry after restart | loopback | `scripts/perf-p0.mjs` |
+| Performance — loopback, headed and headless (strict) | ⬜ **not verified for `p0-rc6`** | loopback | `scripts/perf-p0.mjs --strict` |
 | CI (Ubuntu 24.04, Node 24.24.0, Chrome 159) | all functional suites above, plus the crypto gate and `pnpm audit`; **not** strict perf | — | GitHub Actions |
 
-Performance notes: cold start uses a **fresh browser process** per sample; warm uses one page and the real portal UI. `--strict` exits non-zero on budget failure and now requires **both** rollback-before-restart and retry-after-restart. Remote profiles are only accepted after **DNS resolution + TLS verification of the client and both node endpoints**; the report records addresses/TLS details, and `--validate-only` performs just that check. Public rejects any private/loopback resolution; LAN rejects loopback. Loopback only: headed and headless both pass on this machine. **LAN/public are not measured by CI.**
+Performance notes: cold start uses a **fresh browser process** per sample; warm uses one page and the real portal UI. `--strict` exits non-zero on budget failure and now requires **both** rollback-before-restart and retry-after-restart. Remote profiles are only accepted after **DNS resolution + TLS verification of the client and both node endpoints**; the report records addresses/TLS details, and `--validate-only` performs just that check. Public rejects any private/loopback resolution; LAN rejects loopback. CI measures none of these profiles.
 
-Measured locally on 2026-12-24 at runtime baseline `f8d19a0` (Apple M1 Pro, macOS 27.3, Node 24.11, Chrome 159); no `p0-rc4` figures are carried over. **The faster cold start comes from the environment, not from rc5**: `p0-rc4` re-measured headed on the same machine gives cold p50 0.21 s / p95 0.23 s. The 2026-11-07 figures (headed cold p95 3.44 s; headless cold p95 5.02 s, strict FAIL) came from Chrome 156. Cold start is environment-sensitive; do not extrapolate to other devices.
+**`p0-rc6` has no valid performance measurement yet.** On 2026-12-26 and 2026-12-27 other programs kept the development machine at a load average of about 80 to 200, so no result would say anything about this version. The functional suites passed under that load. The last valid figures belong to `p0-rc5` and are on this page at that tag; they do not carry over. Cold start depends strongly on the environment.
 
 ## 3. What external validation must record
 
@@ -57,7 +55,7 @@ Measured locally on 2026-12-24 at runtime baseline `f8d19a0` (Apple M1 Pro, macO
 | CI auto-runs live nodes + browser E2E | ✅ |
 | **external independent reproduction** | ⬜ pending |
 | **LAN + public performance profiles** | ⬜ pending |
-| **cold p95 < 5 s / warm p95 < 1.5 s on required profiles** | ✅ loopback headed; ⬜ LAN/public |
+| **cold p95 < 5 s / warm p95 < 1.5 s on required profiles** | ⬜ loopback; ⬜ LAN/public |
 | SHP v0.2 final freeze | ⬜ after feedback |
 | G0 review | ⬜ 2027-01-25 target |
 

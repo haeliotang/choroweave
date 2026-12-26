@@ -46,7 +46,7 @@ Full external runbook: [`reproduce-p0.md`](reproduce-p0.md).
 | Status | Meaning |
 |---|---|
 | **Engineering: complete** | P0-1…P0-4 tools implemented; CI green; mock/live layered suites pass |
-| **G0 acceptance: not granted** | missing external reproduction; LAN/public performance profiles not measured; cold-start evidence is loopback only |
+| **G0 acceptance: not granted** | missing external reproduction; LAN/public performance profiles not measured; loopback performance not verified for `p0-rc6` |
 
 ## Results (`p0-rc6` candidate at `ea158ea`, local)
 
@@ -58,10 +58,9 @@ Full external runbook: [`reproduce-p0.md`](reproduce-p0.md).
 | `node-hardening` | **23/23** (limits, private world, hostile requests, rotation, recovery, stalled connections) | live |
 | `P0_LIVE=1 e2e-p0` | **28/28** (10 jumps, 6 behaviour checks, 12 security checks) | live browser |
 | Unified report | PASS | mock + live, separately labelled |
-| Performance (headed, Metal, sampled, strict) | cold p50 **0.24 s** / p95 **0.25 s**; warm p50 **47 ms** / p95 **62 ms**; strict PASS; restart recovery PASS | loopback, N=10 cold / 20 warm |
-| Performance (headless SwiftShader, sampled, strict) | cold p50 **2.50 s** / p95 **2.65 s**; warm p50 **292 ms** / p95 **492 ms**; strict PASS; restart recovery PASS | loopback, N=10 cold / 20 warm |
+| Performance (headed and headless, strict) | ⬜ not verified for `p0-rc6`, see [`p0-rc.md`](p0-rc.md) §2 | loopback |
 
-Cold sampling uses a **fresh browser process per sample**; warm uses one page and the real portal UI. **`--strict` exits non-zero on budget/restart failure**: headed and headless loopback both pass on this machine; the change from the 2026-11-07 figures is environmental, see [`p0-rc.md`](p0-rc.md) §2. LAN/public profiles are **not measured**; they require `P0_PERF_REMOTE=1` with a real non-loopback deployment and are validated (public rejects private/loopback hosts). Historical baseline (2026-11-07): `fixtures/p0/perf-baseline.json`; harness: `pnpm perf:p0 --strict`.
+Cold sampling uses a **fresh browser process per sample**; warm uses one page and the real portal UI. **`--strict` exits non-zero on budget/restart failure**. LAN/public profiles are **not measured**; they require `P0_PERF_REMOTE=1` with a real non-loopback deployment and are validated (public rejects private/loopback hosts). Historical baseline (2026-11-07): `fixtures/p0/perf-baseline.json`; harness: `pnpm perf:p0 --strict`.
 
 ## Coverage: mock vs live
 
@@ -85,5 +84,5 @@ Cold sampling uses a **fresh browser process per sample**; warm uses one page an
 ## Remaining P0-4 work
 
 1. **External reproduction** by a developer not involved in the project — runbook ready, tracking issue [#1](https://github.com/haeliotang/choroweave/issues/1); run pending.
-2. **LAN + public-network performance profiles** on the required hardware/network; loopback samples already pass cold/warm targets and restart recovery but do not substitute for them.
+2. **LAN + public-network performance profiles** on the required hardware/network, and a loopback measurement on an idle machine.
 3. Then freeze SHP v0.2, review the coverage matrix, and evaluate G0.

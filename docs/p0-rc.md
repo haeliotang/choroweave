@@ -27,14 +27,12 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 | 协议向量 | JavaScript **108/108**，Rust **134/134** | 跨语言 | `fixtures/shp-0.2/`、`conformance/rust-verifier/` |
 | 统一报告 | PASS，层级分离 | mock + live | `pnpm report:p0` |
 | 覆盖矩阵 | 22 条 × 层级；7 条 mock-only 已披露 | — | `fixtures/p0/coverage.json` |
-| 性能 — headed loopback（strict） | 冷 p50 **0.24s** / p95 **0.25s**；热 p50 **47ms** / p95 **62ms**；strict PASS | loopback | `scripts/perf-p0.mjs --strict` |
-| 性能 — headless loopback（strict） | 冷 p50 **2.50s** / p95 **2.65s**；热 p50 **292ms** / p95 **492ms**；strict PASS | loopback | `scripts/perf-p0.mjs --strict` |
-| 目标重启恢复 | 重启前回滚 + 重启后重试成功 | loopback | `scripts/perf-p0.mjs` |
+| 性能 — loopback，headed 与 headless（strict） | ⬜ **`p0-rc6` 尚未验证** | loopback | `scripts/perf-p0.mjs --strict` |
 | CI（Ubuntu 24.04、Node 24.24.0、Chrome 159） | 以上全部功能套件，加密码门禁与 `pnpm audit`；**不含** strict 性能 | — | GitHub Actions |
 
-性能口径：冷启动**每个样本全新浏览器进程**；热切换同页真实门户 UI。`--strict` 超预算返回非零，且现在要求**重启前回滚与重启后重试同时为真**。远程档案在采样前校验**客户端 + 两个节点的 DNS 解析与 TLS**，并把地址/TLS 明细写入报告；`--validate-only` 可只做拓扑验证。public 拒绝任何私有/loopback 解析，LAN 拒绝 loopback。仅 loopback：本机 headed 与 headless 均通过。**CI 不跑 headed strict 性能门禁，LAN/公网档案仍未测。**
+性能口径：冷启动**每个样本全新浏览器进程**；热切换同页真实门户 UI。`--strict` 超预算返回非零，且现在要求**重启前回滚与重启后重试同时为真**。远程档案在采样前校验**客户端 + 两个节点的 DNS 解析与 TLS**，并把地址/TLS 明细写入报告；`--validate-only` 可只做拓扑验证。public 拒绝任何私有/loopback 解析，LAN 拒绝 loopback。CI 不测量其中任何档案。
 
-以上结果于 2026-12-24 在运行时基线 `f8d19a0` 上本地测得（Apple M1 Pro、macOS 27.3、Node 24.11、Chrome 159），未沿用 `p0-rc4` 的数字。**冷启动变快来自环境，不是 rc5 的改进**：同机复测 `p0-rc4` headed 得冷 p50 0.21s / p95 0.23s；2026-11-07 的旧记录（headed 冷 p95 3.44s，headless 冷 p95 5.02s、strict FAIL）来自 Chrome 156。冷启动对环境敏感，不能外推到其他设备。
+**`p0-rc6` 还没有有效的性能测量。** 2026-12-26 与 2026-12-27，其他程序使开发机的平均负载保持在约 80 至 200，此时的结果不能说明本版本的快慢。功能套件在该负载下全部通过。最近一次有效数字属于 `p0-rc5`，见该 tag 下的本页，不沿用到本版本。冷启动受环境影响很大。
 
 ## 3. 外部验证必须记录
 
@@ -57,7 +55,7 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 | CI 自动跑双节点 + 浏览器 E2E | ✅ |
 | **外部独立复现** | ⬜ 待完成 |
 | **LAN + 公网性能档案** | ⬜ 待完成 |
-| **规定档案上冷 p95 <5s / 热 p95 <1.5s** | ✅ loopback headed；⬜ LAN/公网 |
+| **规定档案上冷 p95 <5s / 热 p95 <1.5s** | ⬜ loopback；⬜ LAN/公网 |
 | SHP v0.2 最终冻结 | ⬜ 外部反馈后 |
 | G0 评审 | ⬜ 目标 2027-01-25 |
 
