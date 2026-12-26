@@ -1,17 +1,16 @@
-# P0 Release Candidate 与外部验证（2026-11-07）
+# P0 Release Candidate 与外部验证（2026-12-27）
 
-> **运行时基线：** `f8d19a0`（2026-12-24，ADR-15）。**RC tag：** `p0-rc5`（指向 `0a01a55`）。它取代 `p0-rc4`（基线 `854f114`），原因是 [ADR-15](decisions/ADR-0015-portal-anchor-and-spawn-facing.md) 改了查看器、P0 世界与 schema 说明。用 `git diff f8d19a0..p0-rc5 -- apps packages scripts/serve-node.mjs scripts/tls-fixture.mjs worlds schemas` 核对，结果必须为空；`p0-rc4` 及更早 tag 保留为历史 RC。
-> **SHP v0.1：** 候选冻结——外部验证完成前**不是最终冻结**。
+> **运行时基线：** `ea158ea`（2026-12-26，ADR-17）。**RC tag：** `p0-rc6`，打在准备本页的那次改动的合并提交上，可用 `git rev-parse p0-rc6^{commit}` 查看。它取代 `p0-rc5`（基线 `f8d19a0`），原因是 [ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md) 改了协议、查看器、节点、schema 与已签名的世界。用 `git diff ea158ea..p0-rc6 -- apps packages worlds schemas scripts/serve-node.mjs scripts/tls-fixture.mjs scripts/identity.mjs scripts/lib package.json pnpm-lock.yaml` 核对，结果必须为空。`p0-rc5` 及更早 tag 保留为历史 RC，其证据不覆盖本版本。
+> **SHP v0.2：** 候选冻结——外部验证完成前**不是最终冻结**。它由 [`09`](09-shp-v0.2-security.md) 和 [`04`](04-spatial-hyperlink-protocol.md) 中未被 09 取代的部分组成。
 > G0：**未授予**。目标日期 **2027-01-25**。
 > English (primary): [`en/p0-rc.md`](en/p0-rc.md)
-> **SHP v0.2（分支 `security/pqc-migration`，[ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)）改变了运行时。** 本页的结果与命令描述的是 `p0-rc5`。当前代码见 [`VERIFICATION-REPORT.md`](../security/VERIFICATION-REPORT.md)。外部验证之前需要新的 RC。
 
 ## 1. 状态拆分
 
 | 状态 | 含义 |
 |---|---|
-| **工程：完成** | P0-1…P0-4 实现与工具完成；mock/live 套件通过；[CI 绿](https://github.com/haeliotang/choroweave/actions/runs/51425238380)（测试 `998904e`，与 tag 内容一致） |
-| **RC：候选** | 运行时基线冻结在 `f8d19a0`；外部反馈前不加新功能 |
+| **工程：完成** | P0-1…P0-4 实现与工具完成；mock/live 套件通过；`ea158ea` 上 [CI 绿](https://github.com/haeliotang/choroweave/actions/runs/51978308236) |
+| **RC：候选** | 运行时基线冻结在 `ea158ea`；外部反馈前不加新功能 |
 | **G0 验收：未授予** | 缺外部复现；缺 LAN/公网性能档案 |
 
 P0 现在处于 **Release Candidate / External Validation**，不是功能开发阶段。范围冻结：不接生成模型、不做多人同步、不做 Agent、不做中心化发现。
@@ -21,26 +20,26 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 | 证据 | 结果 | 层级 | 位置 |
 |---|---|---|---|
 | Mock 一致性 | **44/44**（2 世界 × 22） | mock | `pnpm test:p0` |
-| Live 节点协议 | **12/12** | live | `scripts/live-conformance.mjs` |
-| Live 加固 | **5/5**（限流、配额、room-full、私有、密钥轮换） | live | `scripts/node-hardening.mjs` |
-| Live 浏览器 E2E | **16/16**（10 穿越 + 出生/门位姿 + 回滚 + 手势 + room-full + 预算 + 白名单） | live-browser | `scripts/e2e-p0.mjs` |
+| Live 节点协议（身份日志、描述符、token 绑定、TLS 组、拒绝降级） | **25/25** | live | `scripts/live-conformance.mjs` |
+| Live 加固 | **23/23**（各项限制、私有世界、恶意请求、密钥轮换、恢复、停滞连接） | live | `scripts/node-hardening.mjs` |
+| Live 浏览器 E2E | **28/28**（10 次穿越、6 项行为检查、12 项安全检查，例如拒绝伪造） | live-browser | `scripts/e2e-p0.mjs` |
+| 密码层测试 | **53/53** | unit | `pnpm test:crypto` |
+| 协议向量 | JavaScript **108/108**，Rust **134/134** | 跨语言 | `fixtures/shp-0.2/`、`conformance/rust-verifier/` |
 | 统一报告 | PASS，层级分离 | mock + live | `pnpm report:p0` |
-| 覆盖矩阵 | 22 条 × 层级；8 条 mock-only 已披露 | — | `fixtures/p0/coverage.json` |
-| 性能 — headed loopback（strict） | 冷 p50 **0.24s** / p95 **0.25s**；热 p50 **47ms** / p95 **62ms**；strict PASS | loopback | `scripts/perf-p0.mjs --strict` |
-| 性能 — headless loopback（strict） | 冷 p50 **2.50s** / p95 **2.65s**；热 p50 **292ms** / p95 **492ms**；strict PASS | loopback | `scripts/perf-p0.mjs --strict` |
-| 目标重启恢复 | 重启前回滚 + 重启后重试成功 | loopback | `scripts/perf-p0.mjs` |
-| CI | mock + live + 加固 + 浏览器 E2E + 报告 + artifacts | — | GitHub Actions |
+| 覆盖矩阵 | 22 条 × 层级；7 条 mock-only 已披露 | — | `fixtures/p0/coverage.json` |
+| 性能 — loopback，headed 与 headless（strict） | ⬜ **`p0-rc6` 尚未验证** | loopback | `scripts/perf-p0.mjs --strict` |
+| CI（Ubuntu 24.04、Node 24.24.0、Chrome 159） | 以上全部功能套件，加密码门禁与 `pnpm audit`；**不含** strict 性能 | — | GitHub Actions |
 
-性能口径：冷启动**每个样本全新浏览器进程**；热切换同页真实门户 UI。`--strict` 超预算返回非零，且现在要求**重启前回滚与重启后重试同时为真**。远程档案在采样前校验**客户端 + 两个节点的 DNS 解析与 TLS**，并把地址/TLS 明细写入报告；`--validate-only` 可只做拓扑验证。public 拒绝任何私有/loopback 解析，LAN 拒绝 loopback。仅 loopback：本机 headed 与 headless 均通过。**CI 不跑 headed strict 性能门禁，LAN/公网档案仍未测。**
+性能口径：冷启动**每个样本全新浏览器进程**；热切换同页真实门户 UI。`--strict` 超预算返回非零，且现在要求**重启前回滚与重启后重试同时为真**。远程档案在采样前校验**客户端 + 两个节点的 DNS 解析与 TLS**，并把地址/TLS 明细写入报告；`--validate-only` 可只做拓扑验证。public 拒绝任何私有/loopback 解析，LAN 拒绝 loopback。CI 不测量其中任何档案。
 
-以上结果于 2026-12-24 在运行时基线 `f8d19a0` 上本地测得（Apple M1 Pro、macOS 27.3、Node 24.11、Chrome 159），未沿用 `p0-rc4` 的数字。**冷启动变快来自环境，不是 rc5 的改进**：同机复测 `p0-rc4` headed 得冷 p50 0.21s / p95 0.23s；2026-11-07 的旧记录（headed 冷 p95 3.44s，headless 冷 p95 5.02s、strict FAIL）来自 Chrome 156。冷启动对环境敏感，不能外推到其他设备。
+**`p0-rc6` 还没有有效的性能测量。** 2026-12-26 与 2026-12-27，其他程序使开发机的平均负载保持在约 80 至 200，此时的结果不能说明本版本的快慢。功能套件在该负载下全部通过。最近一次有效数字属于 `p0-rc5`，见该 tag 下的本页，不沿用到本版本。冷启动受环境影响很大。
 
 ## 3. 外部验证必须记录
 
 1. 检出 RC tag，记录 commit。
 2. 按 runbook 执行：[`reproduce-p0.md`](reproduce-p0.md)。
-3. 记录：环境（OS/Node/Chrome）、各套件通过数、耗时、commit、失败输出。
-4. 性能：运行 `pnpm perf:p0`（有显示环境时可用 headed），记录 N、冷/热 p50/p95、重启恢复。
+3. 记录：环境（OS/Node/Chrome；Chrome 的 Web Crypto 必须支持 ML-DSA）、各套件通过数、耗时、commit、失败输出。
+4. 性能：运行 `pnpm perf:p0 --strict`（有显示环境时加 `P0_HEADED=1`），记录 N、冷/热 p50/p95、重启恢复。LAN/公网先运行 `P0_PERF_REMOTE=1 P0_PERF_PROFILE=lan P0_URL=... P0_NODE_A_ORIGIN=... P0_NODE_B_ORIGIN=... node scripts/perf-p0.mjs --validate-only`，再去掉 `--validate-only` 重跑（public 拒绝私有/loopback 解析）。
 5. 条件允许时补测 LAN（第二台主机）与公网（部署节点）档案，并标注档案名。
 6. 在跟踪 issue [#1](https://github.com/haeliotang/choroweave/issues/1) 评论，或使用外部复现 issue 表单。
 
@@ -56,8 +55,8 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 | CI 自动跑双节点 + 浏览器 E2E | ✅ |
 | **外部独立复现** | ⬜ 待完成 |
 | **LAN + 公网性能档案** | ⬜ 待完成 |
-| **规定档案上冷 p95 <5s / 热 p95 <1.5s** | ✅ loopback headed；⬜ LAN/公网 |
-| SHP v0.1 最终冻结 | ⬜ 外部反馈后 |
+| **规定档案上冷 p95 <5s / 热 p95 <1.5s** | ⬜ loopback；⬜ LAN/公网 |
+| SHP v0.2 最终冻结 | ⬜ 外部反馈后 |
 | G0 评审 | ⬜ 目标 2027-01-25 |
 
 ## 5. G0 证据包
@@ -69,6 +68,7 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 ## 6. 冻结策略
 
 - 运行时与协议文件冻结在 RC 基线；G0 前只允许验证工具、文档与测试修复。
+- SHP 信任锚会过期。夹具自行生成信任锚（90 天）与证书（3 天），它们不属于 RC。
 - RC 后任何运行时改动都必须打新 RC tag、重跑全部套件，并在外部复现 issue 中明确说明。
-- SHP v0.1 是**候选冻结**；最终冻结在外部反馈之后。G0 前的破坏性变更必须附 ADR 与迁移说明。
-- **`p0-rc5` 之后的协议文字澄清：** [ADR-16](decisions/ADR-0016-landing-precedence.md)（2026-12-24）明确了 §6.4 的落点顺序。运行时、schema 与清单均不变，P0 查看器已符合，因此不需要新 RC。
+- SHP v0.2 是**候选冻结**；最终冻结在外部反馈之后。G0 前的破坏性变更必须附 ADR 与迁移说明。
+- `p0-rc6` 已包含 [ADR-16](decisions/ADR-0016-landing-precedence.md) 明确的 §6.4 落点顺序；该文写于 `p0-rc5` 之后。

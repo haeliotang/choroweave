@@ -30,7 +30,7 @@ node scripts/serve-node.mjs --name alice --port 8443 --client-dist apps/playgrou
 node scripts/serve-node.mjs --name hana  --port 8444
 ```
 
-Clients resolve `alice.example` / `hana.example` to 127.0.0.1 via a test-only resolver (`/etc/hosts` or Chrome host-resolver rules). The `.example` domains plus loopback mapping are explicit test exceptions; production blocks local/private targets (SSRF / DNS-rebinding guard).
+Clients resolve `alice.example` / `hana.example` to 127.0.0.1 via a test-only resolver (`/etc/hosts` or Chrome host-resolver rules). The `.example` domains plus loopback mapping are for tests only. The client refuses IP addresses and local host names in world URLs, but does not check which address a public name resolves to (RR-12 in [`RESIDUAL-RISKS.md`](../../security/RESIDUAL-RISKS.md)).
 
 ## Scripts
 

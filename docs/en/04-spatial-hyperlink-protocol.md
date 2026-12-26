@@ -1,10 +1,10 @@
 # choroweave Spatial Hyperlink Protocol (SHP) v0.1 Draft
 
-> Status: **v0.1 release candidate** (candidate freeze at `p0-rc5` / runtime `f8d19a0`; final freeze only after external validation) · Specification license: CC-BY-4.0 · Implementation: apps/runtime AGPL-3.0-or-later; schemas/conformance suite Apache-2.0
+> Status: **release candidate**: together with 09 it is the SHP v0.2 candidate (`p0-rc6` / runtime `ea158ea`); final freeze only after external validation. The v0.1 candidate was `p0-rc5` · Specification license: CC-BY-4.0 · Implementation: apps/runtime AGPL-3.0-or-later; schemas/conformance suite Apache-2.0
 > Scope: world manifest (`world.json`), world addressing and node discovery, the `CHW_portal` extension, the traversal handshake, trust/signature, prefetch budget, visitor identity and gates, version compatibility, and the conformance test list.
 > Companions: [`02-tech-selection.md`](02-tech-selection.md) (ADR-01…14), [`03-architecture.md`](03-architecture.md) (runtime and node implementation), [`research/`](research/) (evidence).
 > Alignment targets: **MSF "Web of Worlds"** (*pages become places, links become portals*) and the **X3D 4.1 WoW Profile**'s `Anchor` (3D hyperlinks) and `Inline` (external scenes); SHP supplies only what they leave undefined: **handshake, trust, prefetch, rollback**. Verified as of 2026-11: OMI has no portal extension (`OMI_link` is archived, `OMI_spawn_point` is still Stage 1), and glTF has no ratified spatial-link extension (A).
-> **Security, identity and signatures are replaced in v0.2 by [`09-shp-v0.2-security.md`](09-shp-v0.2-security.md)**, which lists the affected sections (§4.1, §4.2, §5, §7.5, §8 to §10). The current runtime implements v0.2 and refuses v0.1 documents.
+> **Security, identity and signatures are replaced in v0.2 by [`09-shp-v0.2-security.md`](09-shp-v0.2-security.md)**, which lists the affected sections (§4.1, §4.2, §5.1, §5.4, §6.1, one step of §6.4, §7.5 and parts of §8 to §10). That list decides. The current runtime implements v0.2 and refuses v0.1 documents.
 > Chinese version: [`../04-spatial-hyperlink-protocol.md`](../04-spatial-hyperlink-protocol.md)
 
 ---

@@ -10,7 +10,7 @@
 > **把人的意图即时编译为可执行、可共在、可互访的 3D 空间，并让这些空间像网页一样互相链接。**
 > English (primary): [README.md](README.md) · 英文文档入口：[docs/en/](docs/en/README.md) · 仓库：<https://github.com/haeliotang/choroweave>
 
-> **状态（2026-11）：设计阶段 + P0-1/P0-2 加固。** 现已可运行：两个手搭世界、Babylon.js 9 运行器、**两个独立 HTTPS SHP 节点**（签名描述符 + pinned 信任锚 + 一次性 `arrive` token、限流、会话配额、room-full/私有处理、密钥轮换）；mock **44/44**（2×22）、live 节点 **12/12**、加固 **5/5**、live 浏览器 **16/16**（10 次穿越 + 出生/门位姿 + 回滚 + 手势 + room-full + 预算 + 白名单），统一报告 PASS（[详情](docs/p0-status.md)）。**P0 已进入 release candidate**（运行时基线 `f8d19a0`，tag `p0-rc5`）；外部验证与 LAN/公网性能档案仍待完成。RC/验收拆分：[docs/p0-rc.md](docs/p0-rc.md) · runbook：[docs/reproduce-p0.md](docs/reproduce-p0.md)。参与方式：[CONTRIBUTING.md](CONTRIBUTING.md) · 安全报告：[SECURITY.md](SECURITY.md)。
+> **状态（2026-12）：设计阶段 + P0-1/P0-2 加固。** 现已可运行：两个手搭世界、Babylon.js 9 运行器、**两个独立 HTTPS SHP v0.2 节点**（混合后量子签名 ML-DSA-65 + Ed25519、TLS 1.3 与 X25519MLKEM768、编译进客户端的信任锚、一次性 `arrive` token、限流、密钥轮换与恢复；[局限](security/RESIDUAL-RISKS.md)）；mock **44/44**（2×22）、live 节点 **25/25**、加固 **23/23**、live 浏览器 **28/28**，统一报告 PASS（[详情](docs/p0-status.md)）。**P0 已进入 release candidate**（运行时基线 `ea158ea`，tag `p0-rc6`）；外部验证与 LAN/公网性能档案仍待完成。RC/验收拆分：[docs/p0-rc.md](docs/p0-rc.md) · runbook：[docs/reproduce-p0.md](docs/reproduce-p0.md)。参与方式：[CONTRIBUTING.md](CONTRIBUTING.md) · 安全报告：[SECURITY.md](SECURITY.md)。
 
 choroweave 是 **Inceptless** 矩阵中的"空间计算层"项目。它不做一个封闭的元宇宙平台，而是做空间时代的 **编译器 + 超链接协议 + 参考实现**：
 
@@ -41,22 +41,22 @@ choroweave 是 **Inceptless** 矩阵中的"空间计算层"项目。它不做一
 |---|---|
 | [`docs/00-executive-summary.md`](docs/00-executive-summary.md) | 执行摘要：判断、路径、路线图、资源、指标 |
 | [`docs/01-landscape.md`](docs/01-landscape.md) | 开源生态全景与"断层"分析 |
-| [`docs/02-tech-selection.md`](docs/02-tech-selection.md) | 技术选型决策矩阵与 14 条 ADR（含与原始设想的差异） |
+| [`docs/02-tech-selection.md`](docs/02-tech-selection.md) | 技术选型决策矩阵与 17 条 ADR（含与原始设想的差异） |
 | [`docs/03-architecture.md`](docs/03-architecture.md) | 系统架构、编译管线、运行时、节点、接口 |
-| [`docs/04-spatial-hyperlink-protocol.md`](docs/04-spatial-hyperlink-protocol.md) | SHP v0.1 协议草案（world.json / CHW_portal / 进入握手） |
+| [`docs/04-spatial-hyperlink-protocol.md`](docs/04-spatial-hyperlink-protocol.md) | SHP 协议草案（world.json / CHW_portal / 进入握手）；安全部分由 [v0.2](docs/09-shp-v0.2-security.md) 取代 |
 | [`docs/05-roadmap.md`](docs/05-roadmap.md) | 24 个月路线图、阶段门、资源与 KPI |
 | [`docs/06-mvp-spec.md`](docs/06-mvp-spec.md) | Phase 1 MVP 规格与验收测试 |
 | [`docs/07-risks-compliance.md`](docs/07-risks-compliance.md) | 风险、许可证、安全、内容治理与合规 |
 | [`docs/08-open-source-strategy.md`](docs/08-open-source-strategy.md) | 开源治理、标准路线、社区与可持续模式 |
-| [`docs/decisions/`](docs/decisions/README.md) | ADR 索引与变更流程（14 条 ADR 正文在 02） |
+| [`docs/decisions/`](docs/decisions/README.md) | ADR 索引与变更流程（17 条 ADR 正文在 02） |
 | [`docs/research/`](docs/research/) | 四份原始调研（空间网络 / 生成式 3D / 运行时标准 / 市场先例） |
-| [`schemas/`](schemas/) | Spatial-DSL、world.json 与 ISS 契约的 JSON Schema（v0.1） |
+| [`schemas/`](schemas/) | Spatial-DSL、world.json 与 ISS 契约的 JSON Schema |
 | [`examples/pixel-rooftop/`](examples/pixel-rooftop/) | 旗舰示例世界"像素天台"的 DSL、签名清单与说明 |
 | [`LICENSING.md`](LICENSING.md) | 分层许可、许可历史、双许可、品牌资产 |
 | [`CLA.md`](CLA.md) | Inceptless CLA 1.0（逐字） |
-| [`docs/deploy-real.md`](docs/deploy-real.md) | 真实 LAN 部署步骤；公网部署阻塞点与 deployment profile 需求 |
+| [`docs/deploy-real.md`](docs/deploy-real.md) | 在真实主机上运行节点（尚未实际运行）：密钥存放、TLS、已知限制 |
 | [`docs/g0-evidence.md`](docs/g0-evidence.md) | G0 证据包模板（功能/性能分离、拓扑、部署信息） |
-| [`docs/p0-rc.md`](docs/p0-rc.md) | Release Candidate 与 G0 验收清单（运行时基线 `f8d19a0`） |
+| [`docs/p0-rc.md`](docs/p0-rc.md) | Release Candidate 与 G0 验收清单（运行时基线 `ea158ea`） |
 | [`docs/reproduce-p0.md`](docs/reproduce-p0.md) | 外部复现 runbook（P0-4 门禁） |
 | [`docs/p0-status.md`](docs/p0-status.md) | P0-1/P0-2 验证报告（mock/live 结果、性能、缺口） |
 | [`apps/playground/`](apps/playground/) | Babylon.js P0 运行器：加载 `world.json` + `scene/world.glb`、第一人称漫游、门户穿越与回滚 |
@@ -68,9 +68,9 @@ choroweave 是 **Inceptless** 矩阵中的"空间计算层"项目。它不做一
 | [`fixtures/p0/`](fixtures/p0/README.md) | P0 双世界固定夹具（规范 ID/URL、hosts 映射、10 次跳转脚本） |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | 贡献范围、证据规则、CLA、RFC/ADR 流程 |
 | [`SECURITY.md`](SECURITY.md) | 私密漏洞报告与安全范围 |
-| [`scripts/validate.mjs`](scripts/validate.mjs) | 零依赖仓库自检（Schema / 示例 / 签名 / 链接） |
+| [`scripts/validate.mjs`](scripts/validate.mjs) | 零依赖仓库自检（Schema / 示例 / 签名文件格式 / 链接） |
 
-快速自检（Node ≥ 18，无需安装依赖）：
+快速自检（Node ≥ 18，无需安装依赖；其余命令需要 Node ≥ 24.8）：
 
 ```bash
 node scripts/validate.mjs --strict
@@ -84,16 +84,18 @@ node scripts/validate.mjs --strict
 
 ```bash
 pnpm install
-pnpm run worlds:build   # 确定性生成 worlds/pixel-rooftop 与 worlds/neon-alley
-pnpm dev                # http://localhost:5173
-pnpm test:p0            # 清单校验 + 22/22 一致性用例（mock 会话）
-pnpm test:live          # live 双节点协议套件（严格 CA）
-pnpm test:hardening     # 限流、room-full、私有世界、密钥轮换
-pnpm test:e2e           # 走真实门户 UI 的 10 次双向跳转 + 回滚
-pnpm report:p0          # 统一 mock/live 一致性报告
-pnpm p0:up              # 一键启动双节点
-P0_LIVE=1 pnpm build && P0_LIVE=1 pnpm test:e2e   # 同上，但对两个 live HTTPS 节点
+pnpm run worlds:build && pnpm build   # 确定性生成世界，构建演示客户端
+pnpm test:p0                          # 清单校验 + 22/22 一致性用例（mock 会话）
+
+# 两个 live HTTPS 节点；每次只跑一个套件（占用 8443/8444）。Linux 上需设置 CHROME_PATH。
+pnpm tls:fixture && mkdir -p .p0-reports
+node scripts/live-conformance.mjs --json-out .p0-reports/live-node.json
+node scripts/node-hardening.mjs --json-out .p0-reports/live-hardening.json
+P0_LIVE=1 P0_REPORT_OUT=.p0-reports/live-browser.json node scripts/e2e-p0.mjs
+pnpm report:p0                        # 统一 mock/live 报告
 ```
+
+以下两条会一直运行到 Ctrl-C：`pnpm dev` 在 <http://localhost:5173> 提供不含安全检查的演示（在第二个终端用 `pnpm test:e2e` 测试它）；`pnpm p0:up` 启动两个 live 节点。
 
 操作：`WASD` 移动，鼠标拖拽视角，`E` 交互/进门，`Esc` 取消。URL 加 `?world=neon-alley` 进入另一世界；加 `&failPortal=1` 演示回滚。
 

@@ -12,7 +12,7 @@
 >
 > 中文版：[README.zh-CN.md](README.zh-CN.md) · Repository: <https://github.com/haeliotang/choroweave>
 
-> **Status (2026-11): design stage + P0-1/P0-2 hardening.** Runnable now: two hand-built worlds, a Babylon.js 9 playground, **two independent HTTPS SHP nodes** with signed descriptors + pinned trust anchors + one-time `arrive` tokens, rate limiting, session quotas, room-full/private handling and key rotation; mock **44/44** (2×22), live node **12/12**, hardening **5/5**, live browser **16/16** (10 jumps + spawn/door pose + rollback + gesture + room-full + budget + whitelist), unified report PASS ([details](docs/en/p0-status.md)). **P0 is now a release candidate** (runtime baseline `f8d19a0`, tag `p0-rc5`); external validation + LAN/public performance profiles are still pending. RC/acceptance split: [docs/en/p0-rc.md](docs/en/p0-rc.md) · runbook: [docs/en/reproduce-p0.md](docs/en/reproduce-p0.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Security: [SECURITY.md](SECURITY.md).
+> **Status (2026-12): design stage + P0-1/P0-2 hardening.** Runnable now: two hand-built worlds, a Babylon.js 9 playground, **two independent HTTPS SHP v0.2 nodes** with hybrid post-quantum signatures (ML-DSA-65 + Ed25519), TLS 1.3 with X25519MLKEM768, trust anchors compiled into the client, one-time `arrive` tokens, rate limiting, key rotation and recovery ([limits](security/RESIDUAL-RISKS.md)); mock **44/44** (2×22), live node **25/25**, hardening **23/23**, live browser **28/28**, unified report PASS ([details](docs/en/p0-status.md)). **P0 is now a release candidate** (runtime baseline `ea158ea`, tag `p0-rc6`); external validation + LAN/public performance profiles are still pending. RC/acceptance split: [docs/en/p0-rc.md](docs/en/p0-rc.md) · runbook: [docs/en/reproduce-p0.md](docs/en/reproduce-p0.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Security: [SECURITY.md](SECURITY.md).
 
 choroweave is the spatial-computing layer of the **Inceptless** project family. It is *not* another closed metaverse platform: it builds the **compiler, the hyperlink protocol, and the reference implementation** for a web of worlds.
 
@@ -45,9 +45,9 @@ All claims are evidence-graded (A = primary source, B = third-party test/report,
 |---|---|
 | [`docs/en/00-executive-summary.md`](docs/en/00-executive-summary.md) | Executive summary: judgments, path, roadmap, resourcing, KPIs |
 | [`docs/en/01-landscape.md`](docs/en/01-landscape.md) | Open-source landscape: four layers, five gaps, 2026–2028 window |
-| [`docs/en/02-tech-selection.md`](docs/en/02-tech-selection.md) | 14 ADRs, technical decision matrix, **deviations from the original vision** |
+| [`docs/en/02-tech-selection.md`](docs/en/02-tech-selection.md) | 17 ADRs, technical decision matrix, **deviations from the original vision** |
 | [`docs/en/03-architecture.md`](docs/en/03-architecture.md) | System architecture: compiler pipeline, runtime, node, interfaces |
-| [`docs/en/04-spatial-hyperlink-protocol.md`](docs/en/04-spatial-hyperlink-protocol.md) | SHP v0.1: `world.json`, `CHW_portal`, traversal handshake, trust |
+| [`docs/en/04-spatial-hyperlink-protocol.md`](docs/en/04-spatial-hyperlink-protocol.md) | SHP: `world.json`, `CHW_portal`, traversal handshake. Security is replaced by [v0.2](docs/en/09-shp-v0.2-security.md) |
 | [`docs/en/05-roadmap.md`](docs/en/05-roadmap.md) | 24-month roadmap (P0–P4), gates, resourcing, KPI dictionary |
 | [`docs/en/06-mvp-spec.md`](docs/en/06-mvp-spec.md) | Phase-1 MVP spec, user stories, 20-prompt eval set, acceptance tests |
 | [`docs/en/07-risks-compliance.md`](docs/en/07-risks-compliance.md) | Risks, licensing, security, content governance, compliance |
@@ -59,9 +59,9 @@ All claims are evidence-graded (A = primary source, B = third-party test/report,
 | [`examples/pixel-rooftop/`](examples/pixel-rooftop/) | The flagship example world ("pixel rooftop"), DSL + signed manifest |
 | [`LICENSING.md`](LICENSING.md) | Layer table, licence history, dual licensing, brand assets |
 | [`CLA.md`](CLA.md) | Inceptless CLA 1.0 (verbatim) |
-| [`docs/en/deploy-real.md`](docs/en/deploy-real.md) | Real LAN deployment recipe; public deployment blockers and required deployment profile |
+| [`docs/en/deploy-real.md`](docs/en/deploy-real.md) | How to run the nodes on real hosts (not run yet): key placement, TLS, known limits |
 | [`docs/en/g0-evidence.md`](docs/en/g0-evidence.md) | G0 evidence bundle template (functional vs performance, topology, deployment) |
-| [`docs/en/p0-rc.md`](docs/en/p0-rc.md) | Release Candidate + G0 acceptance checklist (runtime baseline `f8d19a0`) |
+| [`docs/en/p0-rc.md`](docs/en/p0-rc.md) | Release Candidate + G0 acceptance checklist (runtime baseline `ea158ea`) |
 | [`docs/en/reproduce-p0.md`](docs/en/reproduce-p0.md) | External reproduction runbook (P0-4 gate) |
 | [`docs/en/p0-status.md`](docs/en/p0-status.md) | P0-1/P0-2 verification report (mock vs live results, perf, gaps) |
 | [`apps/playground/`](apps/playground/) | Babylon.js P0 viewer: loads `world.json` + `scene/world.glb`, first-person roaming, portal traversal with rollback |
@@ -73,11 +73,11 @@ All claims are evidence-graded (A = primary source, B = third-party test/report,
 | [`fixtures/p0/`](fixtures/p0/README.md) | Frozen two-world P0 fixtures (canonical IDs/URLs, hosts mapping, 10-jump script) |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contribution scope, evidence rules, CLA, RFC/ADR process |
 | [`SECURITY.md`](SECURITY.md) | Private vulnerability reporting and security scope |
-| [`scripts/validate.mjs`](scripts/validate.mjs) | Zero-dependency repo self-check (schemas, example, signatures, links) |
+| [`scripts/validate.mjs`](scripts/validate.mjs) | Zero-dependency repo self-check (schemas, example, format of signed files, links) |
 
 > **Language note:** the plan is **English-first**. English documents live under [`docs/en/`](docs/en/); the Chinese originals remain under [`docs/`](docs/) with a language banner. A full Chinese README is at [`README.zh-CN.md`](README.zh-CN.md).
 
-Quick self-check (Node ≥ 18, no install needed):
+Quick self-check (Node ≥ 18, no install needed; everything else needs Node ≥ 24.8):
 
 ```bash
 node scripts/validate.mjs --strict
@@ -89,16 +89,18 @@ node scripts/validate.mjs --strict
 
 ```bash
 pnpm install
-pnpm run worlds:build   # deterministic: worlds/pixel-rooftop + worlds/neon-alley
-pnpm dev                # http://localhost:5173
-pnpm test:p0            # manifests + 22/22 conformance cases (mock session)
-pnpm test:live          # live two-node protocol suite (strict CA)
-pnpm test:hardening     # rate limit, room-full, private world, key rotation
-pnpm test:e2e           # 10 bidirectional jumps + rollback via the real portal UI
-pnpm report:p0          # unified mock/live conformance report
-pnpm p0:up              # one-click two-node launcher
-P0_LIVE=1 pnpm build && P0_LIVE=1 pnpm test:e2e   # same, against two live HTTPS nodes
+pnpm run worlds:build && pnpm build   # deterministic worlds, demo client
+pnpm test:p0                          # manifests + 22/22 conformance cases (mock session)
+
+# two live HTTPS nodes; one suite at a time (ports 8443/8444). On Linux set CHROME_PATH.
+pnpm tls:fixture && mkdir -p .p0-reports
+node scripts/live-conformance.mjs --json-out .p0-reports/live-node.json
+node scripts/node-hardening.mjs --json-out .p0-reports/live-hardening.json
+P0_LIVE=1 P0_REPORT_OUT=.p0-reports/live-browser.json node scripts/e2e-p0.mjs
+pnpm report:p0                        # unified mock/live report
 ```
+
+These two keep running until Ctrl-C: `pnpm dev` serves the demo without security at <http://localhost:5173> (`pnpm test:e2e` in a second terminal tests it), and `pnpm p0:up` starts both live nodes.
 
 Controls: `WASD` move, mouse drag to look, `E` interact / enter portal, `Esc` cancel. Append `?world=neon-alley` to boot the other world; append `&failPortal=1` to demo the rollback path.
 

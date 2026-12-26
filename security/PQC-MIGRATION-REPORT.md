@@ -1,6 +1,6 @@
 # 后量子迁移报告
 
-SHP v0.1 → v0.2，2026-12-26，分支 `security/pqc-migration`，起点 `a1fe278`。
+SHP v0.1 → v0.2，2026-12-26，起点 `a1fe278`，合并到 `main` 的 `ea158ea`。
 决定及理由见 [ADR-17](../docs/decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)，协议规范见 [`docs/09`](../docs/09-shp-v0.2-security.md)，验证结果见 [`VERIFICATION-REPORT.md`](VERIFICATION-REPORT.md)。
 
 ## 1. 架构差异
@@ -114,10 +114,10 @@ Node 24.11.0，Apple M1 Pro，消息 4 KiB。数值为进程的 CPU 时间，单
 
 - **升级：** 运行 `node scripts/identity.mjs init`，用新工具签署世界，把导出的信任锚编译进客户端。没有外部用户，因此没有 v0.1 兼容模式。
 - **回退：** 只能整体回到 `a1fe278`。v0.2 不会自动接受 v0.1 文档。
-- **发布：** `p0-rc5` 的证据不适用于这个版本，需要新的候选版本。
+- **发布：** `p0-rc5` 的证据不适用于这个版本。新的候选版本是 `p0-rc6`，见 [`docs/p0-rc.md`](../docs/p0-rc.md)。
 
 ## 9. 声明边界
 
-可以说：“v0.2 的内容签名使用 ML-DSA-65 与 Ed25519 的复合签名，传输使用 X25519MLKEM768，并在本机通过了报告所列的测试。”
+可以说：“v0.2 的内容签名使用 ML-DSA-65 与 Ed25519 的复合签名，传输使用 X25519MLKEM768，并在本机和 CI 上通过了报告所列的测试。”
 
 不可以说：通过了 FIPS 认证；经过独立安全审计；能抵御所有未知攻击；整个系统“绝对后量子安全”。测试通过不是密码学安全证明。
