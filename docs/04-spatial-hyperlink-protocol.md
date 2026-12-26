@@ -2,7 +2,7 @@
 
 > **English (primary):** [`docs/en/04-spatial-hyperlink-protocol.md`](en/04-spatial-hyperlink-protocol.md) · 本页为中文版（Chinese version）。
 
-> 状态：**v0.1 release candidate（候选冻结，基线 `p0-rc5` / runtime `f8d19a0`；外部验证完成后才宣告最终冻结）** · 规范许可证：CC-BY-4.0 · 实现：应用/运行时 AGPL-3.0-or-later；Schema/一致性套件 Apache-2.0
+> 状态：**release candidate：与 09 一起构成 SHP v0.2 候选（`p0-rc6` / runtime `ea158ea`）；外部验证完成后才宣告最终冻结。v0.1 候选是 `p0-rc5`** · 规范许可证：CC-BY-4.0 · 实现：应用/运行时 AGPL-3.0-or-later；Schema/一致性套件 Apache-2.0
 > **安全、身份与签名部分已由 v0.2 的 [`09-shp-v0.2-security.md`](09-shp-v0.2-security.md) 取代**，该文开头列出受影响的章节（§4.1、§4.2、§5、§7.5、§8 至 §10）。当前运行时实现 v0.2，拒绝 v0.1 文档。
 > 范围：世界描述符（`world.json`）、世界寻址与节点发现、门户扩展 `CHW_portal`、进入握手（Traversal）、信任/签名、预取预算、访客身份与门禁、版本兼容，以及一致性测试清单。
 > 配套：[`02-tech-selection.md`](02-tech-selection.md)（ADR-01…14）、[`03-architecture.md`](03-architecture.md)（运行时与节点落地）、[`research/`](research/)（证据）。

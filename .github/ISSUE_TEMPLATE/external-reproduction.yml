@@ -12,14 +12,14 @@ body:
     id: commit
     attributes:
       label: Commit / date tested
-      placeholder: f8f2e75 (2026-11-07)
+      placeholder: p0-rc6, output of `git rev-parse HEAD` (2027-01-10)
     validations:
       required: true
   - type: input
     id: environment
     attributes:
       label: Environment
-      placeholder: macOS 15, Node 22, Chrome 140, LAN, local mkcert CA
+      placeholder: macOS 27, Node 24.24.0, Chrome 159, loopback, fixture CA
     validations:
       required: true
   - type: dropdown

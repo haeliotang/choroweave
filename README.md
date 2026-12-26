@@ -12,7 +12,7 @@
 >
 > 中文版：[README.zh-CN.md](README.zh-CN.md) · Repository: <https://github.com/haeliotang/choroweave>
 
-> **Status (2026-11): design stage + P0-1/P0-2 hardening.** Runnable now: two hand-built worlds, a Babylon.js 9 playground, **two independent HTTPS SHP nodes** with signed descriptors + pinned trust anchors + one-time `arrive` tokens, rate limiting, session quotas, room-full/private handling and key rotation; mock **44/44** (2×22), live node **12/12**, hardening **5/5**, live browser **16/16** (10 jumps + spawn/door pose + rollback + gesture + room-full + budget + whitelist), unified report PASS ([details](docs/en/p0-status.md)). **P0 is now a release candidate** (runtime baseline `f8d19a0`, tag `p0-rc5`); external validation + LAN/public performance profiles are still pending. RC/acceptance split: [docs/en/p0-rc.md](docs/en/p0-rc.md) · runbook: [docs/en/reproduce-p0.md](docs/en/reproduce-p0.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Security: [SECURITY.md](SECURITY.md).
+> **Status (2026-11): design stage + P0-1/P0-2 hardening.** Runnable now: two hand-built worlds, a Babylon.js 9 playground, **two independent HTTPS SHP v0.2 nodes** with hybrid post-quantum signatures (ML-DSA-65 + Ed25519), TLS 1.3 with X25519MLKEM768, trust anchors compiled into the client, one-time `arrive` tokens, rate limiting, key rotation and recovery ([limits](security/RESIDUAL-RISKS.md)); mock **44/44** (2×22), live node **25/25**, hardening **23/23**, live browser **28/28**, unified report PASS ([details](docs/en/p0-status.md)). **P0 is now a release candidate** (runtime baseline `ea158ea`, tag `p0-rc6`); external validation + LAN/public performance profiles are still pending. RC/acceptance split: [docs/en/p0-rc.md](docs/en/p0-rc.md) · runbook: [docs/en/reproduce-p0.md](docs/en/reproduce-p0.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Security: [SECURITY.md](SECURITY.md).
 
 choroweave is the spatial-computing layer of the **Inceptless** project family. It is *not* another closed metaverse platform: it builds the **compiler, the hyperlink protocol, and the reference implementation** for a web of worlds.
 
@@ -47,7 +47,7 @@ All claims are evidence-graded (A = primary source, B = third-party test/report,
 | [`docs/en/01-landscape.md`](docs/en/01-landscape.md) | Open-source landscape: four layers, five gaps, 2026–2028 window |
 | [`docs/en/02-tech-selection.md`](docs/en/02-tech-selection.md) | 14 ADRs, technical decision matrix, **deviations from the original vision** |
 | [`docs/en/03-architecture.md`](docs/en/03-architecture.md) | System architecture: compiler pipeline, runtime, node, interfaces |
-| [`docs/en/04-spatial-hyperlink-protocol.md`](docs/en/04-spatial-hyperlink-protocol.md) | SHP v0.1: `world.json`, `CHW_portal`, traversal handshake, trust |
+| [`docs/en/04-spatial-hyperlink-protocol.md`](docs/en/04-spatial-hyperlink-protocol.md) | SHP: `world.json`, `CHW_portal`, traversal handshake. Security is replaced by [v0.2](docs/en/09-shp-v0.2-security.md) |
 | [`docs/en/05-roadmap.md`](docs/en/05-roadmap.md) | 24-month roadmap (P0–P4), gates, resourcing, KPI dictionary |
 | [`docs/en/06-mvp-spec.md`](docs/en/06-mvp-spec.md) | Phase-1 MVP spec, user stories, 20-prompt eval set, acceptance tests |
 | [`docs/en/07-risks-compliance.md`](docs/en/07-risks-compliance.md) | Risks, licensing, security, content governance, compliance |
@@ -61,7 +61,7 @@ All claims are evidence-graded (A = primary source, B = third-party test/report,
 | [`CLA.md`](CLA.md) | Inceptless CLA 1.0 (verbatim) |
 | [`docs/en/deploy-real.md`](docs/en/deploy-real.md) | Real LAN deployment recipe; public deployment blockers and required deployment profile |
 | [`docs/en/g0-evidence.md`](docs/en/g0-evidence.md) | G0 evidence bundle template (functional vs performance, topology, deployment) |
-| [`docs/en/p0-rc.md`](docs/en/p0-rc.md) | Release Candidate + G0 acceptance checklist (runtime baseline `f8d19a0`) |
+| [`docs/en/p0-rc.md`](docs/en/p0-rc.md) | Release Candidate + G0 acceptance checklist (runtime baseline `ea158ea`) |
 | [`docs/en/reproduce-p0.md`](docs/en/reproduce-p0.md) | External reproduction runbook (P0-4 gate) |
 | [`docs/en/p0-status.md`](docs/en/p0-status.md) | P0-1/P0-2 verification report (mock vs live results, perf, gaps) |
 | [`apps/playground/`](apps/playground/) | Babylon.js P0 viewer: loads `world.json` + `scene/world.glb`, first-person roaming, portal traversal with rollback |

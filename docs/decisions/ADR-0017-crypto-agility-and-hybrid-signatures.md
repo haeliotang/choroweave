@@ -1,6 +1,6 @@
 # ADR-17 — Crypto agility, hybrid signatures and key-independent identity
 
-- **Status:** accepted on branch `security/pqc-migration` (2026-12-26); takes effect when merged
+- **Status:** accepted; merged into `main` as `ea158ea` (2026-12-26)
 - **Decide before:** the first external node is deployed
 - **Replaces:** the parts of [`docs/04`](../04-spatial-hyperlink-protocol.md) listed at the top of [`docs/09`](../09-shp-v0.2-security.md); the signature clauses of ADR-05 and ADR-08 (`did:web` stays)
 - **Requires:** a new RC. Runtime, schemas and signed worlds change, so `p0-rc5` and its evidence do not cover this version

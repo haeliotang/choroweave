@@ -1,6 +1,6 @@
 # SHP v0.2 安全修订
 
-> 状态：**v0.2 草案**（2026-12-26，[ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)）。规范许可证：CC-BY-4.0。
+> 状态：**v0.2 release candidate**（`p0-rc6`，候选冻结；2026-12-26，[ADR-17](decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)）。规范许可证：CC-BY-4.0。
 > SHP v0.1 作为历史规范保留。v0.2 实现拒绝 v0.1 文档。v0.1 的签名和验收证据不沿用到 v0.2。
 > 英文版：[`en/09-shp-v0.2-security.md`](en/09-shp-v0.2-security.md)。本页为中文版，两者不一致时以英文版为准。
 

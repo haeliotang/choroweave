@@ -10,7 +10,7 @@
 > **把人的意图即时编译为可执行、可共在、可互访的 3D 空间，并让这些空间像网页一样互相链接。**
 > English (primary): [README.md](README.md) · 英文文档入口：[docs/en/](docs/en/README.md) · 仓库：<https://github.com/haeliotang/choroweave>
 
-> **状态（2026-11）：设计阶段 + P0-1/P0-2 加固。** 现已可运行：两个手搭世界、Babylon.js 9 运行器、**两个独立 HTTPS SHP 节点**（签名描述符 + pinned 信任锚 + 一次性 `arrive` token、限流、会话配额、room-full/私有处理、密钥轮换）；mock **44/44**（2×22）、live 节点 **12/12**、加固 **5/5**、live 浏览器 **16/16**（10 次穿越 + 出生/门位姿 + 回滚 + 手势 + room-full + 预算 + 白名单），统一报告 PASS（[详情](docs/p0-status.md)）。**P0 已进入 release candidate**（运行时基线 `f8d19a0`，tag `p0-rc5`）；外部验证与 LAN/公网性能档案仍待完成。RC/验收拆分：[docs/p0-rc.md](docs/p0-rc.md) · runbook：[docs/reproduce-p0.md](docs/reproduce-p0.md)。参与方式：[CONTRIBUTING.md](CONTRIBUTING.md) · 安全报告：[SECURITY.md](SECURITY.md)。
+> **状态（2026-11）：设计阶段 + P0-1/P0-2 加固。** 现已可运行：两个手搭世界、Babylon.js 9 运行器、**两个独立 HTTPS SHP v0.2 节点**（混合后量子签名 ML-DSA-65 + Ed25519、TLS 1.3 与 X25519MLKEM768、编译进客户端的信任锚、一次性 `arrive` token、限流、密钥轮换与恢复；[局限](security/RESIDUAL-RISKS.md)）；mock **44/44**（2×22）、live 节点 **25/25**、加固 **23/23**、live 浏览器 **28/28**，统一报告 PASS（[详情](docs/p0-status.md)）。**P0 已进入 release candidate**（运行时基线 `ea158ea`，tag `p0-rc6`）；外部验证与 LAN/公网性能档案仍待完成。RC/验收拆分：[docs/p0-rc.md](docs/p0-rc.md) · runbook：[docs/reproduce-p0.md](docs/reproduce-p0.md)。参与方式：[CONTRIBUTING.md](CONTRIBUTING.md) · 安全报告：[SECURITY.md](SECURITY.md)。
 
 choroweave 是 **Inceptless** 矩阵中的"空间计算层"项目。它不做一个封闭的元宇宙平台，而是做空间时代的 **编译器 + 超链接协议 + 参考实现**：
 
@@ -43,7 +43,7 @@ choroweave 是 **Inceptless** 矩阵中的"空间计算层"项目。它不做一
 | [`docs/01-landscape.md`](docs/01-landscape.md) | 开源生态全景与"断层"分析 |
 | [`docs/02-tech-selection.md`](docs/02-tech-selection.md) | 技术选型决策矩阵与 14 条 ADR（含与原始设想的差异） |
 | [`docs/03-architecture.md`](docs/03-architecture.md) | 系统架构、编译管线、运行时、节点、接口 |
-| [`docs/04-spatial-hyperlink-protocol.md`](docs/04-spatial-hyperlink-protocol.md) | SHP v0.1 协议草案（world.json / CHW_portal / 进入握手） |
+| [`docs/04-spatial-hyperlink-protocol.md`](docs/04-spatial-hyperlink-protocol.md) | SHP 协议草案（world.json / CHW_portal / 进入握手）；安全部分由 [v0.2](docs/09-shp-v0.2-security.md) 取代 |
 | [`docs/05-roadmap.md`](docs/05-roadmap.md) | 24 个月路线图、阶段门、资源与 KPI |
 | [`docs/06-mvp-spec.md`](docs/06-mvp-spec.md) | Phase 1 MVP 规格与验收测试 |
 | [`docs/07-risks-compliance.md`](docs/07-risks-compliance.md) | 风险、许可证、安全、内容治理与合规 |
@@ -56,7 +56,7 @@ choroweave 是 **Inceptless** 矩阵中的"空间计算层"项目。它不做一
 | [`CLA.md`](CLA.md) | Inceptless CLA 1.0（逐字） |
 | [`docs/deploy-real.md`](docs/deploy-real.md) | 真实 LAN 部署步骤；公网部署阻塞点与 deployment profile 需求 |
 | [`docs/g0-evidence.md`](docs/g0-evidence.md) | G0 证据包模板（功能/性能分离、拓扑、部署信息） |
-| [`docs/p0-rc.md`](docs/p0-rc.md) | Release Candidate 与 G0 验收清单（运行时基线 `f8d19a0`） |
+| [`docs/p0-rc.md`](docs/p0-rc.md) | Release Candidate 与 G0 验收清单（运行时基线 `ea158ea`） |
 | [`docs/reproduce-p0.md`](docs/reproduce-p0.md) | 外部复现 runbook（P0-4 门禁） |
 | [`docs/p0-status.md`](docs/p0-status.md) | P0-1/P0-2 验证报告（mock/live 结果、性能、缺口） |
 | [`apps/playground/`](apps/playground/) | Babylon.js P0 运行器：加载 `world.json` + `scene/world.glb`、第一人称漫游、门户穿越与回滚 |
