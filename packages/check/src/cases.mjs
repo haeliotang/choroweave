@@ -1,40 +1,60 @@
 // SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 // SPDX-License-Identifier: Apache-2.0
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { canonicalize, canonicalManifestBytes } from "./jcs.mjs";
+import {
+  POLICY, appendEntry, canonicalBytes, canonicalize, digest, encodeLog, generateKeyMaterial, inspectIdentity, isWorldUrl, originForDid, parseCanonical,
+  signDocument, toBase64url, toUtf8, verifyIdentity, verifyWorld,
+} from "@choroweave/crypto";
+import { createNodeProvider, generateKey, hashSecret, publicRecord } from "@choroweave/crypto/node";
 import { escapeText, isEnterableTarget, validateManifest } from "./manifest.mjs";
-import { verifyManifestSignature } from "./signature.mjs";
 import { createMockSession, cycleGuard, MiB } from "./mock.mjs";
 
+const provider = createNodeProvider();
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-function signedCopy(manifest) {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const publicJwk = publicKey.export({ format: "jwk" });
-  const next = clone(manifest);
-  next.author = { ...next.author, jwk: { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x } };
-  const bytes = canonicalManifestBytes(next);
-  const value = sign(null, bytes, privateKey).toString("base64url");
-  next.signature = { alg: "ed25519", keyId: "did:web:check.example", canonicalization: "RFC8785-JCS", value, signedAt: "2026-11-07T00:00:00Z" };
-  return next;
+/** A throwaway identity that signs worlds the way an owner does. */
+export async function testIdentity(id = "did:web:check.example") {
+  const [admin, author] = await Promise.all(["identity-admin", "author"].map((p) => generateKey(provider, POLICY, p)));
+  const alg = POLICY.preferred.recovery, recovery = { alg, pub: toBase64url((await generateKeyMaterial(provider, alg)).pub) }; // never signs here
+  const log = encodeLog(await appendEntry(provider, POLICY, { id, type: "inception", keys: [admin, author].map(publicRecord), recovery, signer: admin }));
+  const { pin } = await inspectIdentity(provider, POLICY, log, id);
+  return { id, author, ...(await verifyIdentity(provider, POLICY, log, { pin })) };
 }
-
-function digest(obj) {
-  return createHash("sha256").update(Buffer.from(JSON.stringify(obj))).digest("hex");
+/** Signs `manifest` with `identity` and lists it the way its node would. */
+export async function signedCopy(manifest, identity) {
+  const { proof, ...document } = clone(manifest);
+  document.author = { ...document.author, did: identity.id };
+  const bytes = canonicalBytes(await signDocument(provider, POLICY, { document, type: "world-manifest", issuer: identity.id, key: identity.author }));
+  return { bytes, descriptor: { worlds: [{ url: document.id, digest: await digest(provider, "SHA-384", bytes) }] } };
+}
+export async function openWorld({ bytes, descriptor }, identity, { url, issuer = identity.id } = {}) {
+  try {
+    return { ok: true, manifest: await verifyWorld(provider, POLICY, bytes, { url: url ?? JSON.parse(new TextDecoder().decode(bytes)).id, descriptor, issuer, identity, now: Date.now() }) };
+  } catch (err) { return { ok: false, code: err.code }; }
+}
+/** The same edit made by an attacker who also controls what the node lists. */
+async function relisted(signed, edit) {
+  const doc = JSON.parse(new TextDecoder().decode(signed.bytes));
+  edit(doc);
+  const bytes = canonicalBytes(doc);
+  return { bytes, descriptor: { worlds: [{ url: doc.id, digest: await digest(provider, "SHA-384", bytes) }] } };
 }
 
 const HANDOFFS = ["same-instance", "cross-instance", "new-session"];
 
 /**
  * Run the 22 P0 conformance cases (WC-SHP-001..022) against one world manifest.
- * Cases WC-SHP-010..020 use the P0 mock session; P0-2 will bind them to the runtime.
+ * 004, 005, 009, 012, 013, 018 and 019 run the shared SHP 0.2 security code. 010, 011, 014, 016,
+ * 017, 020 and 022 only model the contract with the mock session. The live suites run 010, 011, 014,
+ * 016, 017 and 020 for real; cycle detection (022) has no runtime implementation yet.
  */
-export function runConformance(manifest) {
+export async function runConformance(manifest, identity) {
+  identity ??= await testIdentity();
+  const signed = await signedCopy(manifest, identity);
   const results = [];
   const add = (id, level, ok, detail) => results.push({ id, level, ok, detail });
   const validate = (m = manifest, opts) => validateManifest(m, opts);
   const portal = manifest.portals?.[0];
-  const baseTargets = ["http://insecure.example/w.json", "ipfs://bafy/x", "https://localhost/w.json", "https://127.0.0.1/w.json", "https://192.168.1.5/w.json"];
+  const baseTargets = ["http://insecure.example/w.json", "ipfs://bafy/x", "https://localhost/w.json", "https://127.0.0.1/w.json", "https://192.168.1.5/w.json", "https://[::1]/w.json", "https://[::ffff:10.0.0.1]/w.json", "https://100.64.0.1/w.json", "https://user@hana.example/w.json", "https://hana.example./w.json"];
 
   // 001 minimal valid manifest
   {
@@ -51,66 +71,65 @@ export function runConformance(manifest) {
     add("WC-SHP-002", "M", v.errors.length === 0, v.errors.length ? v.errors.join("; ") : "unknowns ignored with warning");
   }
 
-  // 003 id vs distribution URL mismatch => warning
+  // 003 id vs distribution URL mismatch => refuse
   {
     const v = validate(manifest, { distributionUrl: "https://other.example/worlds/other/world.json" });
-    add("WC-SHP-003", "S", v.warnings.some((w) => w.includes("differs from distribution URL")), "id mismatch warned");
+    const moved = await openWorld(signed, identity, { url: "https://other.example/worlds/other/world.json" });
+    add("WC-SHP-003", "M", v.errors.some((e) => e.includes("differs from distribution URL")) && moved.code === "E_WORLD_UNLISTED", "a manifest served elsewhere is refused");
   }
 
-  // 004 signature: valid / tampered / wrong key
+  // 004 signature: valid / tampered / wrong key / removed
   {
-    const good = signedCopy(manifest);
-    const ok = verifyManifestSignature(good).ok;
-    const tampered = clone(good);
-    tampered.title = `${tampered.title} (tampered)`;
-    const bad = verifyManifestSignature(tampered).ok === false;
-    const other = signedCopy(manifest);
-    other.author.jwk = signedCopy(manifest).author.jwk;
-    const wrongKey = verifyManifestSignature(other);
-    add("WC-SHP-004", "M", ok && bad && !wrongKey.ok, "valid accepted; tamper and key swap rejected");
+    const other = await testIdentity(identity.id);
+    const valid = await openWorld(signed, identity);
+    const tampered = await openWorld(await relisted(signed, (d) => { d.title += " (tampered)"; }), identity);
+    const wrongKey = await openWorld(await signedCopy(manifest, other), identity);
+    const stripped = await openWorld(await relisted(signed, (d) => { delete d.proof; }), identity);
+    const ok = valid.ok && tampered.code === "E_SIGNATURE_INVALID" && wrongKey.code === "E_KEY_UNKNOWN" && stripped.code === "E_UNSIGNED";
+    add("WC-SHP-004", "M", ok, `valid accepted; tampered ${tampered.code}, wrong key ${wrongKey.code}, stripped ${stripped.code}`);
   }
 
-  // 005 JCS canonicalization: key order/whitespace independent
+  // 005 JCS canonicalization: one encoding per document
   {
-    const a = { b: 2, a: [1, { d: 4, c: 3 }] };
-    const b = { a: [1, { c: 3, d: 4 }], b: 2 };
-    const same = canonicalize(a) === canonicalize(b);
-    const signed = signedCopy(manifest);
-    const reordered = Object.fromEntries(Object.entries(signed).reverse());
-    const stable = canonicalize(signed) === canonicalize(reordered);
-    add("WC-SHP-005", "M", same && stable, "JCS stable across key order/whitespace");
+    const refuses = (text) => { try { parseCanonical(toUtf8(text), 1024); return false; } catch (err) { return err.code === "E_JSON"; } };
+    const reordered = Object.fromEntries(Object.entries(manifest).reverse());
+    const stable = canonicalize(reordered) === canonicalize(manifest) && canonicalize({ b: 2, a: [1, { d: 4, c: 3 }] }) === '{"a":[1,{"c":3,"d":4}],"b":2}';
+    const strict = ['{"b":1,"a":2}', '{"a":1,"a":1}', '{"a": 1}', '{"a":1.0}', '{"a":1e400}', '{"a":"\\ud800"}'].every(refuses);
+    add("WC-SHP-005", "M", stable && strict, "independent of member order; other encodings refused");
   }
 
   // 006 CHW_portal five fields + enums
   {
     const p = portal;
-    const ok =
-      p &&
+    const ok = !p ||
       ["target", "anchor", "handoff", "policy", "version"].every((k) => k in p) &&
       ["same-instance", "cross-instance", "new-session"].includes(p.handoff) &&
       ["always", "once", "never"].includes(p.policy.confirm);
-    add("WC-SHP-006", "M", Boolean(ok), ok ? "portal fields/enums valid" : "portal fields missing or invalid");
+    add("WC-SHP-006", "M", Boolean(ok), ok ? (p ? "portal fields/enums valid" : "no portal") : "portal fields missing or invalid");
   }
 
   // 007 viewer without CHW_portal support renders the portal as decoration
   {
-    const viewer = { supportsPortal: false, rendered: true, errors: [] };
-    const ok = !viewer.supportsPortal && viewer.rendered && viewer.errors.length === 0;
-    add("WC-SHP-007", "M", ok, "portal ignored gracefully (decorative mesh)");
+    // A viewer without portal support needs only the scene, which must not depend on the extension.
+    const m = clone(manifest);
+    m.portals = [];
+    m.capabilities.extensions = m.capabilities.extensions.filter((e) => e !== "CHW_portal").concat("CHW_collider");
+    add("WC-SHP-007", "M", validate(m).errors.length === 0, "world stays valid without its portals (decorative mesh)");
   }
 
   // 008 hostile targets rejected
   {
     const rejected = baseTargets.every((u) => !isEnterableTarget(u));
-    const allowed = isEnterableTarget(portal?.target?.url || "");
+    const allowed = !portal || isEnterableTarget(portal.target.url);
     add("WC-SHP-008", "M", rejected && allowed, "http/ipfs/localhost/private targets rejected");
   }
 
-  // 009 target digest mismatch => refuse
+  // 009 the target is not what its node lists, or not signed by the issuer the portal names
   {
-    const expected = "0".repeat(64);
-    const actual = digest({ not: "the target" });
-    add("WC-SHP-009", "M", expected !== actual, "target sha256 mismatch detected (E_WORLD_MISMATCH)");
+    const stale = await openWorld({ bytes: (await relisted(signed, (d) => { d.title += "!"; })).bytes, descriptor: signed.descriptor }, identity);
+    const issuer = await openWorld(signed, identity, { issuer: "did:web:someone-else.example" });
+    const named = portal ? originForDid(portal.target.issuer) === new URL(portal.target.url).origin && isWorldUrl(portal.target.url) : true;
+    add("WC-SHP-009", "M", stale.code === "E_WORLD_MISMATCH" && issuer.code === "E_ISSUER" && named, `changed target ${stale.code}; unexpected signer ${issuer.code}`);
   }
 
   // 010 handoff three modes, stages ordered
@@ -131,20 +150,22 @@ export function runConformance(manifest) {
   }
 
   // 012 token replay
+  const secret = "A".repeat(43), arrival = { sessionId: "session-0001", nonce: "nonce-0000000001", proofHash: hashSecret(secret) };
   {
     const s = createMockSession();
-    const token = s.issueToken(0);
-    const first = s.consumeToken(token, 0);
-    const second = s.consumeToken(token, 0);
-    add("WC-SHP-012", "M", first.ok && !second.ok && second.code === "E_TOKEN_REPLAY", "second consume rejected");
+    const { token } = s.issueToken(arrival);
+    const stolen = s.consumeToken({ token, secret: `B${secret.slice(1)}` });
+    const first = s.consumeToken({ token, secret });
+    const second = s.consumeToken({ token, secret });
+    add("WC-SHP-012", "M", stolen.error === "E_TOKEN_PROOF" && first.ok && second.error === "E_TOKEN_REPLAY", "second consume rejected; token without its secret rejected");
   }
 
   // 013 token expiry
   {
     const s = createMockSession({ tokenTtl: 100 });
-    const token = s.issueToken(0);
-    const r = s.consumeToken(token, 101);
-    add("WC-SHP-013", "M", !r.ok && r.code === "E_TOKEN_EXPIRED", "expired token rejected");
+    const { token } = s.issueToken(arrival, 0);
+    const r = s.consumeToken({ token, secret }, 101);
+    add("WC-SHP-013", "M", r.error === "E_TOKEN_EXPIRED", "expired token rejected");
   }
 
   // 014 room full => single-player fallback
@@ -158,9 +179,10 @@ export function runConformance(manifest) {
   {
     const s = createMockSession();
     const wl = manifest.capabilities.sync.whitelist;
-    const allowed = s.writePointer("/nodes/0/translation", wl);
-    const denied = s.writePointer("/nodes/999/scale", wl);
-    add("WC-SHP-015", "M", allowed.ok && !denied.ok && denied.code === "E_NOT_WRITABLE", "non-whitelisted pointer dropped");
+    const [, name, property] = /^\/nodes\/\{(\w+)\}\/(.+)$/.exec(wl.find((p) => p.startsWith("/nodes/{")) ?? "") ?? [], index = { [name]: 0, other: 1 };
+    const allowed = name ? s.writePointer(`/nodes/0/${property}`, wl, index) : { ok: wl.every((p) => s.writePointer(p, wl, index).ok) };
+    const denied = [`/nodes/1/${property}`, "/nodes/999/scale", `/nodes/0/${property}/x`].map((p) => s.writePointer(p, wl, index));
+    add("WC-SHP-015", "M", allowed.ok && denied.every((d) => d.code === "E_NOT_WRITABLE"), "same property of another node and other pointers dropped");
   }
 
   // 016 prefetch budget
@@ -178,19 +200,20 @@ export function runConformance(manifest) {
     add("WC-SHP-017", "M", r.code === "E_NOT_FOUND", "no world-existence leak");
   }
 
-  // 018 unsigned world cannot carry avatar
+  // 018 unsigned world cannot be entered live, so nothing can be carried into it
   {
-    const s = createMockSession({ unsigned: true });
-    const r = s.carry("avatar");
-    add("WC-SHP-018", "M", !r.ok && r.code === "E_UNVERIFIED_NO_CARRY", "carry denied for unverified world");
+    const unsigned = await openWorld(await relisted(signed, (d) => { delete d.proof; }), identity);
+    add("WC-SHP-018", "M", unsigned.code === "E_UNSIGNED", "no entry and no avatar for an unsigned world");
   }
 
-  // 019 major version mismatch
+  // 019 other protocol versions, including a correctly signed 0.1
   {
-    const m = clone(manifest);
-    m.protocol.version = "2.0";
-    const v = validate(m);
-    add("WC-SHP-019", "M", v.errors.some((e) => e.includes("unsupported SHP version")), "E_VERSION_UNSUPPORTED");
+    const versions = await Promise.all(["0.1", "0.3", "1.0", "2.0"].map(async (version) => {
+      const m = clone(manifest);
+      m.protocol.version = version;
+      return validate(m).errors.some((e) => e.includes("unsupported SHP version")) && (await openWorld(await signedCopy(m, identity), identity)).code === "E_VERSION_UNSUPPORTED";
+    }));
+    add("WC-SHP-019", "M", versions.every(Boolean), "E_VERSION_UNSUPPORTED");
   }
 
   // 020 no user gesture => no traversal
@@ -218,5 +241,3 @@ export function runConformance(manifest) {
 
   return results;
 }
-
-export { signedCopy, digest };

@@ -5,7 +5,7 @@
  * P0 performance evidence: sampled cold start / warm traversal + target-restart recovery.
  *
  * Local (loopback, fixture TLS):
- *   pnpm build && P0_LIVE=1 node scripts/perf-p0.mjs
+ *   P0_LIVE=1 node scripts/perf-p0.mjs
  *   P0_HEADED=1 P0_LIVE=1 node scripts/perf-p0.mjs
  *   P0_LIVE=1 node scripts/perf-p0.mjs --strict      # non-zero on budget/restart failure
  *
@@ -20,7 +20,6 @@
  * cannot be claimed by merely changing a label.
  */
 import { chromium } from "playwright-core";
-import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createServer, isIP } from "node:net";
 import { promises as dns } from "node:dns";
@@ -29,7 +28,6 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const TLS = join(ROOT, ".p0-tls");
 const STRICT = process.argv.includes("--strict") || process.env.P0_PERF_STRICT === "1";
 const REMOTE = process.argv.includes("--remote") || process.env.P0_PERF_REMOTE === "1";
 const HEADED = process.env.P0_HEADED === "1";
@@ -38,7 +36,7 @@ const BASE = process.env.P0_URL || (REMOTE ? "" : "https://alice.example:8443/")
 const WARM_N = Number(process.env.P0_PERF_SAMPLES || 20);
 const COLD_N = Number(process.env.P0_PERF_COLD || 10);
 const OUT = process.env.P0_PERF_OUT || join(ROOT, "artifacts", `perf-p0-${PROFILE}-${HEADED ? "headed" : "headless"}.json`);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const live = REMOTE ? null : await import("./lib/live.mjs");
 
 function failConfig(msg) { console.error(`perf: ${msg}`); process.exit(2); }
 function hostOf(url) { try { return new URL(url).hostname.toLowerCase(); } catch { return ""; } }
@@ -58,9 +56,6 @@ if (REMOTE) {
   if (PROFILE === "public" && (isLoopback(h) || isPrivate(h))) failConfig("public profile requires a public client host; private/loopback is rejected");
 }
 
-const lookup = (h, o, cb) => (o?.all ? cb(null, [{ address: "127.0.0.1", family: 4 }]) : cb(null, "127.0.0.1", 4));
-const ca = existsSync(join(TLS, "ca.crt")) ? readFileSync(join(TLS, "ca.crt")) : null;
-const procs = [];
 const nodeProcs = {};
 
 function portFree(port) {
@@ -80,30 +75,8 @@ async function requirePorts() {
     process.exit(2);
   }
 }
-function startNode(name, port, extra = []) {
-  const p = spawn(process.execPath, [join(ROOT, "scripts/serve-node.mjs"), "--name", name, "--port", String(port), ...extra], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
-  procs.push(p);
-  nodeProcs[name] = p;
-  return p;
-}
-function stop() { for (const p of procs) { try { p.kill("SIGTERM"); } catch { /* ignore */ } } }
-function health(origin) {
-  return new Promise((resolve) => {
-    if (!ca) return resolve(false);
-    const u = new URL("/healthz", origin);
-    const r = httpsRequest(u, { lookup, ca, servername: u.hostname, timeout: 800 }, (res) => { res.resume(); resolve(res.statusCode === 200); });
-    r.on("timeout", () => { r.destroy(); resolve(false); });
-    r.on("error", () => resolve(false));
-    r.end();
-  });
-}
-async function waitNodes() {
-  for (let i = 0; i < 50; i++) {
-    if ((await health("https://alice.example:8443")) && (await health("https://hana.example:8444"))) return true;
-    await sleep(150);
-  }
-  return false;
-}
+const startNode = (name, port, extra = []) => (nodeProcs[name] = live.startNode(name, port, extra));
+const waitNodes = async () => (await Promise.all(["alice", "hana"].map((n) => live.waitHealth(live.ORIGINS[n], n)))).every(Boolean);
 function pct(values, p) {
   if (!values.length) return null;
   const s = [...values].sort((a, b) => a - b);
@@ -176,16 +149,11 @@ async function validateRemoteTopology() {
 let pins = process.env.P0_SPKI_PINS || "";
 if (!REMOTE) {
   await requirePorts();
-  if (!existsSync(join(TLS, "trust.json"))) {
-    const { execFileSync } = await import("node:child_process");
-    execFileSync(process.execPath, [join(ROOT, "scripts/tls-fixture.mjs")], { stdio: "inherit" });
-  }
-  if (!existsSync(join(ROOT, "apps/playground/dist/index.html"))) failConfig("apps/playground/dist missing; run pnpm build");
-  const trust = JSON.parse(readFileSync(join(TLS, "trust.json"), "utf8"));
-  pins = Object.values(trust.origins).map((o) => o.spkiSha256).join(",");
-  startNode("alice", 8443, ["--client-dist", "apps/playground/dist"]);
+  const client = await live.buildLiveClient();
+  pins = await live.spkiPins();
+  startNode("alice", 8443, ["--client-dist", client]);
   startNode("hana", 8444);
-  if (!(await waitNodes())) { stop(); failConfig("local nodes failed to start"); }
+  if (!(await waitNodes())) { await live.stopAll(); failConfig("local nodes failed to start"); }
 }
 
 let remoteTopology = null;
@@ -220,7 +188,7 @@ try {
     const ctx = await b.newContext();
     const page = await ctx.newPage();
     const t0 = Date.now();
-    await page.goto(`${BASE}?live=1`, { waitUntil: "load", timeout: 30000 });
+    await page.goto(BASE, { waitUntil: "load", timeout: 30000 });
     await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 30000 });
     cold.push(Date.now() - t0);
     await b.close();
@@ -230,7 +198,7 @@ try {
   browser = await chromium.launch(launchOpts);
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
-  await page.goto(`${BASE}?live=1`, { waitUntil: "load", timeout: 30000 });
+  await page.goto(BASE, { waitUntil: "load", timeout: 30000 });
   await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 30000 });
   async function jump() {
     const before = await page.evaluate(() => window.__P0__.status());
@@ -248,8 +216,7 @@ try {
   if (!REMOTE) {
     const atA = (await page.evaluate(() => window.__P0__.status())).world.includes("pixel-rooftop");
     if (!atA) await jump();
-    nodeProcs.hana?.kill("SIGTERM");
-    await sleep(500);
+    await live.stopNode(nodeProcs.hana);
     await page.evaluate(() => window.__P0__.teleportToPortal());
     await page.keyboard.press("KeyE");
     await page.waitForFunction(() => document.querySelector("#portalDialog")?.open === true, null, { timeout: 5000 });
@@ -258,7 +225,6 @@ try {
     const rolledBack = (await page.evaluate(() => window.__P0__.status())).world.includes("pixel-rooftop");
     startNode("hana", 8444);
     if (!(await waitNodes())) throw new Error("node B failed to restart");
-    await sleep(300);
     const t0 = Date.now();
     await page.evaluate(() => window.__P0__.teleportToPortal());
     await page.keyboard.press("KeyE");
@@ -270,7 +236,7 @@ try {
   await ctx.close();
 } finally {
   if (browser) await browser.close().catch(() => {});
-  stop();
+  await live?.stopAll();
 }
 
 const restartOk = REMOTE ? true : (restart?.rolledBackBeforeRestart === true && restart?.retriedAfterRestart === true);

@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { validateManifest, isEnterableTarget, escapeText } from "../src/manifest.mjs";
-import { verifyManifestSignature } from "../src/signature.mjs";
-import { runConformance, signedCopy } from "../src/cases.mjs";
+import { openWorld, runConformance, signedCopy, testIdentity } from "../src/cases.mjs";
 
 const CHECK = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = join(CHECK, "../..");
@@ -24,9 +24,9 @@ test("generated P0 worlds exist and carry frozen canonical IDs", () => {
   assert.equal(b.portals[0].target.url, a.id);
 });
 
-test("both P0 worlds pass the 22 SHP conformance cases", () => {
+test("both P0 worlds pass the 22 SHP conformance cases", async () => {
   for (const w of WORLDS) {
-    const results = runConformance(load(w));
+    const results = await runConformance(load(w));
     assert.equal(results.length, 22, `${w}: expected 22 cases`);
     const failed = results.filter((r) => !r.ok);
     assert.deepEqual(failed.map((r) => r.id), [], `${w}: failed ${failed.map((r) => `${r.id} (${r.detail})`).join(", ")}`);
@@ -41,6 +41,14 @@ test("manifest validator rejects missing fields, bad targets, version mismatch, 
     (m) => { m.protocol.version = "2.0"; },
     (m) => { m.portals.push(JSON.parse(JSON.stringify(m.portals[0]))); },
     (m) => { m.capabilities.sync.whitelist = ["nope"]; },
+    (m) => { delete m.entry.digest; },
+    (m) => { m.entry.scene = "scene/../../secret.glb"; },
+    (m) => { m.entry.scene = ["scene/world.glb"]; },
+    (m) => { delete m.portals[0].target.issuer; },
+    (m) => { m.portals[0].target.issuer = "did:web:Hana.example"; },
+    (m) => { m.protocol.version = "0.1"; },
+    (m) => { m.schemaVersion = "0.1"; },
+    (m) => { m.signature = { alg: "ed25519" }; },
   ];
   for (const mutate of cases) {
     const m = JSON.parse(JSON.stringify(base));
@@ -50,12 +58,57 @@ test("manifest validator rejects missing fields, bad targets, version mismatch, 
   }
 });
 
-test("signature: valid accepted, tamper and key swap rejected", () => {
-  const good = signedCopy(load("pixel-rooftop"));
-  assert.equal(verifyManifestSignature(good).ok, true);
-  const tampered = JSON.parse(JSON.stringify(good));
-  tampered.title = "x";
-  assert.equal(verifyManifestSignature(tampered).ok, false);
+test("signature: valid accepted, tamper and key swap rejected", async () => {
+  const alice = await testIdentity(), mallory = await testIdentity(alice.id);
+  const good = await signedCopy(load("pixel-rooftop"), alice);
+  assert.equal((await openWorld(good, alice)).ok, true);
+  assert.equal((await openWorld(await signedCopy(load("pixel-rooftop"), mallory), alice)).code, "E_KEY_UNKNOWN");
+  const text = new TextDecoder().decode(good.bytes).replace("Pixel Rooftop", "Pixel Roofto0");
+  assert.equal((await openWorld({ ...good, bytes: new TextEncoder().encode(text) }, alice)).code, "E_WORLD_MISMATCH");
+});
+
+test("the historical v0.1 example is refused although its Ed25519 signature is genuine", async () => {
+  const old = JSON.parse(readFileSync(join(ROOT, "fixtures/shp-0.1/world.json"), "utf8"));
+  const errors = validateManifest(old).errors.join();
+  for (const part of ["schemaVersion", "unsupported SHP version 0.1", "signature is not part of SHP 0.2"]) assert.ok(errors.includes(part), part);
+  const result = await openWorld({ bytes: new TextEncoder().encode(JSON.stringify(old)), descriptor: { worlds: [] } }, await testIdentity());
+  assert.equal(result.ok, false);
+});
+
+test("--strict fails for an unsigned world; without it the status is reported", () => {
+  const run = (...args) => spawnSync(process.execPath, [join(CHECK, "src/cli.mjs"), join(ROOT, "worlds/pixel-rooftop"), "--json", ...args], { encoding: "utf8" });
+  assert.equal(run("--strict").status, 1);
+  const lax = run();
+  assert.equal(lax.status, 0);
+  assert.equal(JSON.parse(lax.stdout).manifest.signature.status, "unsigned");
+});
+
+test("the CLI reports a changed scene", () => {
+  const dir = mkdtempSync(join(tmpdir(), "chw-check-"));
+  try {
+    const m = load("pixel-rooftop");
+    m.entry.digest = `sha256:${"0".repeat(64)}`;
+    execFileSync("cp", ["-R", join(ROOT, "worlds/pixel-rooftop/scene"), dir]);
+    writeFileSync(join(dir, "world.json"), JSON.stringify(m));
+    const r = spawnSync(process.execPath, [join(CHECK, "src/cli.mjs"), dir, "--json"], { encoding: "utf8" });
+    assert.equal(r.status, 1);
+    assert.match(JSON.parse(r.stdout).manifest.scene, /E_ASSET_MISMATCH/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a world without portals passes; a manifest that is not an object is reported", () => {
+  const dir = mkdtempSync(join(tmpdir(), "chw-edge-"));
+  try {
+    execFileSync("cp", ["-R", join(ROOT, "worlds/pixel-rooftop/scene"), dir]);
+    const run = (value) => {
+      writeFileSync(join(dir, "world.json"), JSON.stringify(value));
+      const r = spawnSync(process.execPath, [join(CHECK, "src/cli.mjs"), dir, "--conformance", "--json"], { encoding: "utf8" });
+      return { status: r.status, report: JSON.parse(r.stdout) };
+    };
+    const closed = run({ ...load("pixel-rooftop"), portals: [] });
+    assert.deepEqual([closed.status, closed.report.conformance.passed], [0, 22]);
+    for (const bad of [null, {}, []]) assert.equal(run(bad).status, 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("hostile portal targets are not enterable", () => {

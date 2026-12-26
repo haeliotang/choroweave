@@ -7,7 +7,8 @@
 
 | File | Purpose |
 |---|---|
-| [`world.json`](world.json) | World Manifest — the public SHP contract. Signed with a **demo ed25519 key** (the private key was discarded after signing). |
+| [`world.json`](world.json) | World Manifest — the public SHP contract. Unsigned source. |
+| [`signed/`](signed/) | The same manifest signed with **throwaway hybrid keys** (SHP v0.2), with its identity log and pin. The private keys were discarded. |
 | [`world.dsl.json`](world.dsl.json) | Compiler intermediate representation (Spatial-DSL) source; `parts` is a first-class field. Contains the tacitweave ISS snapshot and a reproducible `inputHash`. |
 | `README.md` | This document (English). |
 | `README.zh-CN.md` | Chinese version. |
@@ -44,7 +45,7 @@
 chora compile ./world.dsl.json --out ./bundle --tier standard --sign ./key.json
 ```
 
-After compilation, S9 `emit` writes real asset digests, `entry.sha256` and `bundleDigest`, and re-signs with the author key (replacing the demo signature here). Field/enum/cross-field consistency between `world.dsl.json` and `world.json` is validated by [`scripts/validate.mjs`](../../scripts/validate.mjs).
+After compilation, S9 `emit` writes real asset digests, and `entry.digest`, and signs with the author key. Field/enum/cross-field consistency between `world.dsl.json` and `world.json` is validated by [`scripts/validate.mjs`](../../scripts/validate.mjs).
 
 ## Key numbers
 

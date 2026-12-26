@@ -34,22 +34,25 @@ const liveNode = read("live-node.json");
 const hardening = read("live-hardening.json");
 const browser = read("live-browser.json");
 
+// A truncated or empty report must not count as a pass.
+const MINIMUM = { "live-node": 25, "live-hardening": 19, "live-browser": 25 };
+const complete = (passed, total, minimum) => passed === total && total >= minimum;
 const suites = [];
 suites.push({
   id: "mock-conformance",
   layer: "mock",
   passed: mockWorlds.reduce((a, w) => a + w.passed, 0),
   total: mockWorlds.reduce((a, w) => a + w.total, 0),
-  ok: mockWorlds.every((w) => w.ok),
+  ok: mockWorlds.every((w) => w.ok && complete(w.passed, w.total, 22)),
   detail: "2 worlds × 22 cases (mock session)",
 });
 if (liveNode) {
   const passed = liveNode.results.filter((r) => r.ok).length;
-  suites.push({ id: "live-node", layer: "live", passed, total: liveNode.results.length, ok: passed === liveNode.results.length, detail: "descriptors, tokens, replay, expiry, unreachable, timeout, trust" });
+  suites.push({ id: "live-node", layer: "live", passed, total: liveNode.results.length, ok: complete(passed, liveNode.results.length, MINIMUM["live-node"]), detail: "identity chain, descriptors, worlds, token binding, replay, expiry, TLS 1.3 hybrid groups, downgrade refusal" });
 } else suites.push({ id: "live-node", layer: "live", passed: 0, total: 0, ok: false, detail: "missing .p0-reports/live-node.json" });
 if (hardening) {
   const passed = hardening.results.filter((r) => r.ok).length;
-  suites.push({ id: "live-hardening", layer: "live", passed, total: hardening.results.length, ok: passed === hardening.results.length, detail: "rate limit, session quota, room-full, private world, key rotation" });
+  suites.push({ id: "live-hardening", layer: "live", passed, total: hardening.results.length, ok: complete(passed, hardening.results.length, MINIMUM["live-hardening"]), detail: "rate limit, quotas, room-full, private world, rotation, recovery, malformed requests" });
 } else suites.push({ id: "live-hardening", layer: "live", passed: 0, total: 0, ok: false, detail: "missing .p0-reports/live-hardening.json" });
 if (browser) {
   const checks = [
@@ -58,10 +61,11 @@ if (browser) {
     Boolean(browser.rollback?.before && browser.rollback.before === browser.rollback.after),
     browser.gesture?.code === "E_GESTURE_REQUIRED" && browser.gesture?.unchanged === true,
     browser.roomFull?.singlePlayer === true,
-    browser.liveChecks?.budget?.ok === false,
+    browser.liveChecks?.budget?.aborted === true,
     browser.liveChecks?.write?.allowed?.ok === true && browser.liveChecks?.write?.denied?.ok === false,
+    ...Object.values(browser.security ?? {}).map((c) => c.ok === true),
   ];
-  suites.push({ id: "live-browser", layer: "live-browser", passed: checks.filter(Boolean).length, total: checks.length, ok: checks.every(Boolean), detail: "10 jumps, spawn/door pose, rollback, gesture, room-full, prefetch budget, whitelist" });
+  suites.push({ id: "live-browser", layer: "live-browser", passed: checks.filter(Boolean).length, total: checks.length, ok: complete(checks.filter(Boolean).length, checks.length, MINIMUM["live-browser"]), detail: "10 jumps, spawn/door pose, rollback, gesture, room-full, prefetch budget, whitelist, hybrid TLS, refused forgeries" });
 } else suites.push({ id: "live-browser", layer: "live-browser", passed: 0, total: 0, ok: false, detail: "missing .p0-reports/live-browser.json" });
 
 const report = {

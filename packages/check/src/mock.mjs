@@ -6,6 +6,9 @@
  * same assertions to the real runtime.
  */
 
+import { createArriveStore } from "@choroweave/crypto/node";
+import { isWritable } from "./manifest.mjs";
+
 export const MiB = 1024 * 1024;
 
 export function createMockSession(opts = {}) {
@@ -21,44 +24,35 @@ export function createMockSession(opts = {}) {
     maxPrefetchBytes: 8 * MiB,
     ...opts,
   };
-  const issued = new Map();
-  const consumed = new Set();
+  let clock = 0;
+  // The node's own token store, not a model of it.
+  const arrivals = createArriveStore({ ttlMs: cfg.tokenTtl, now: () => clock });
   const written = [];
   let prefetched = 0;
-  let nonce = 0;
 
   return {
     cfg,
-    issueToken(now = 0) {
-      nonce += 1;
-      const token = `tok-${nonce}`;
-      issued.set(token, { exp: now + cfg.tokenTtl, used: false });
-      return token;
+    issueToken(body, now = 0) {
+      clock = now;
+      return arrivals.issue("https://check.example/w.json", body);
     },
-    traverse({ gesture = true, now = 0, token } = {}) {
+    traverse({ gesture = true } = {}) {
       if (cfg.gestureRequired && !gesture) return { status: "error", code: "E_GESTURE_REQUIRED" };
       if (cfg.target === "404") return { status: "error", code: "E_TARGET_NOT_FOUND" };
       if (cfg.target === "timeout") return { status: "error", code: "E_TARGET_TIMEOUT" };
       if (cfg.target === "signature-invalid") return { status: "error", code: "E_SIGNATURE_INVALID" };
       if (cfg.target === "version-unsupported") return { status: "error", code: "E_VERSION_UNSUPPORTED" };
       if (cfg.privateWorld) return { status: "error", code: "E_NOT_FOUND" }; // indistinguishable from 404
-      if (token && !this.consumeToken(token, now).ok) return { status: "error", code: "E_TOKEN_REPLAY" };
       if (cfg.roomFull) return { status: "fallback", mode: "single-player", stages: ["discover", "capability", "confirm", "local-session"] };
       const stages = ["discover", "capability", "confirm", "join", "swap"];
       return { status: "ok", stages, handoff: cfg.handoff, elapsedMs: cfg.handoff === "new-session" ? 4800 : 1360 };
     },
-    consumeToken(token, now = 0) {
-      const rec = issued.get(token);
-      if (!rec) return { ok: false, code: "E_TOKEN_UNKNOWN" };
-      if (rec.used) return { ok: false, code: "E_TOKEN_REPLAY" };
-      if (now > rec.exp) return { ok: false, code: "E_TOKEN_EXPIRED" };
-      rec.used = true;
-      consumed.add(token);
-      return { ok: true };
+    consumeToken(body, now = 0) {
+      clock = now;
+      return arrivals.consume(body);
     },
-    writePointer(pointer, whitelist) {
-      const allowed = whitelist.some((p) => matchPointer(p, pointer));
-      if (!allowed) return { ok: false, code: "E_NOT_WRITABLE" };
+    writePointer(pointer, whitelist, nodeIndex) {
+      if (!isWritable(pointer, whitelist, nodeIndex)) return { ok: false, code: "E_NOT_WRITABLE" };
       written.push(pointer);
       return { ok: true };
     },
@@ -81,15 +75,6 @@ export function createMockSession(opts = {}) {
       return { ok: true };
     },
   };
-}
-
-function matchPointer(pattern, pointer) {
-  const pre = pattern.match(/^\/nodes\/\{([A-Za-z_][A-Za-z0-9_]*)\}\//);
-  if (pre) {
-    const suffix = pattern.split("/").slice(3).join("/");
-    return new RegExp(`^/nodes/\\d+/` + suffix + "$").test(pointer);
-  }
-  return pattern === pointer;
 }
 
 /** Portal cycle detector used by WC-SHP-022. */

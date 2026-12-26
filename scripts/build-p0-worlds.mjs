@@ -13,7 +13,8 @@
  * No generative models are involved. Re-running produces byte-identical output.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -87,9 +88,9 @@ function yawQuaternion(degrees) {
   return [0, round(Math.sin(half)), 0, round(Math.cos(half))];
 }
 
-/** `CHW_portal` mirrors world.json.portals[] minus id/entity/title/preview (SHP §6.1). */
+/** `CHW_portal` marks the door node. In SHP 0.2 clients take target and policy from the signed manifest only. */
 function portalExtension({ version, target, anchor, handoff, policy }) {
-  return { version, target, anchor, handoff, policy };
+  return { version, target: { url: target.url }, anchor, handoff, policy };
 }
 
 function writeGlb(file, boxes, portals) {
@@ -218,9 +219,9 @@ function writeGlb(file, boxes, portals) {
   writeFileSync(file, Buffer.concat([header, jsonHeader, jsonChunk, binHeader, binChunk]));
 }
 
-function manifest(world, { portalId, portalTitle, targetUrl, landing, spawn, syncWhitelist, triangles }) {
+function manifest(world, { portalId, portalTitle, targetUrl, targetIssuer, landing, spawn, syncWhitelist, triangles }) {
   return {
-    schemaVersion: "0.1",
+    schemaVersion: "0.2",
     id: world.canonicalUrl,
     title: world.title,
     description: world.description,
@@ -228,7 +229,7 @@ function manifest(world, { portalId, portalTitle, targetUrl, landing, spawn, syn
     license: "CC-BY-4.0",
     createdAt: "2026-11-07T00:00:00Z",
     updatedAt: "2026-11-07T00:00:00Z",
-    protocol: { name: "SHP", version: "0.1" },
+    protocol: { name: "SHP", version: "0.2" },
     entry: { scene: "scene/world.glb", format: "gltf-2.0", interactivity: "KHR_interactivity" },
     spawn: { node: "spawn_default", ...spawn },
     assets: [],
@@ -245,7 +246,7 @@ function manifest(world, { portalId, portalTitle, targetUrl, landing, spawn, syn
         id: portalId,
         entity: "neon_door",
         title: portalTitle,
-        target: { url: targetUrl },
+        target: { url: targetUrl, issuer: targetIssuer },
         anchor: { spawnNode: "spawn_default", ...landing },
         handoff: "cross-instance",
         policy: { confirm: "once", carry: ["avatar"], allowGuests: true, prefetch: "proximity", maxPrefetchBytes: 8388608 },
@@ -268,6 +269,7 @@ function main() {
     portalId: "door_to_neon_alley",
     portalTitle: "Neon Alley",
     targetUrl: WORLD_B.canonicalUrl,
+    targetIssuer: WORLD_B.author.did,
     landing: ALLEY_SPAWN,
     spawn: ROOFTOP_SPAWN,
     syncWhitelist: ["/nodes/{radio}/translation", "/nodes/{radio}/rotation", "/extensions/CHW_logic/props/lightsOn"],
@@ -277,6 +279,7 @@ function main() {
     portalId: "door_to_rooftop",
     portalTitle: "Pixel Rooftop",
     targetUrl: WORLD_A.canonicalUrl,
+    targetIssuer: WORLD_A.author.did,
     landing: ROOFTOP_SPAWN,
     spawn: ALLEY_SPAWN,
     syncWhitelist: ["/nodes/{crate_a}/translation", "/extensions/CHW_logic/props/neonOn"],
@@ -289,7 +292,9 @@ function main() {
   ]) {
     const dir = join(WORLDS, w.id);
     mkdirSync(join(dir, "scene"), { recursive: true });
-    writeGlb(join(dir, "scene", "world.glb"), boxes, doc.portals);
+    const file = join(dir, "scene", "world.glb");
+    writeGlb(file, boxes, doc.portals);
+    doc.entry.digest = `sha256:${createHash("sha256").update(readFileSync(file)).digest("hex")}`;
     console.log(`built ${w.id}: ${boxes.length} boxes -> scene/world.glb`);
   }
 

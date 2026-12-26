@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "0.1",
+  "schemaVersion": "0.2",
   "id": "https://hana.example/worlds/neon-alley/world.json",
   "title": "Neon Alley (P0)",
   "description": "Hand-built P0 alley: wet floor, neon signs, awnings, return door to Pixel Rooftop.",
@@ -13,12 +13,13 @@
   "updatedAt": "2026-11-07T00:00:00Z",
   "protocol": {
     "name": "SHP",
-    "version": "0.1"
+    "version": "0.2"
   },
   "entry": {
     "scene": "scene/world.glb",
     "format": "gltf-2.0",
-    "interactivity": "KHR_interactivity"
+    "interactivity": "KHR_interactivity",
+    "digest": "sha256:2b7c69dcfc0cb6148aab9d4b43ac4f7b93e79845c5ac4751783316ab2f536593"
   },
   "spawn": {
     "node": "spawn_default",
@@ -60,7 +61,8 @@
       "entity": "neon_door",
       "title": "Pixel Rooftop",
       "target": {
-        "url": "https://alice.example/worlds/pixel-rooftop/world.json"
+        "url": "https://alice.example/worlds/pixel-rooftop/world.json",
+        "issuer": "did:web:alice.example"
       },
       "anchor": {
         "spawnNode": "spawn_default",

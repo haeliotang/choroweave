@@ -2,134 +2,129 @@
 // SPDX-FileCopyrightText: 2026 Inceptless <support@inceptless.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * P0-2 hardening (live): rate limit, room-full, private world, key rotation.
- * Separate live suite; mock 22 and live-node 12 remain independent.
+ * LIVE hardening: rate limit, room-full, private world, quota, hostile requests,
+ * key rotation, recovery and downgrade attempts against real node processes.
+ *
+ *   node scripts/node-hardening.mjs [--json-out FILE]
  */
-import { spawn, execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { request as httpsRequest } from "node:https";
-import { createPublicKey, verify as cryptoVerify } from "node:crypto";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { canonicalize } from "../packages/check/src/jcs.mjs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { connect as tlsConnect } from "node:tls";
+import { GROUP, TLS, anchorOf, arrive, ca, createReport, openNode, openWorld, request, startNode, stopAll, stopNode, waitHealth, worldUrl } from "./lib/live.mjs";
+import { DESCRIPTOR_PATH, IDENTITY_PATH } from "../packages/crypto/src/index.mjs";
+import { stateFor } from "./tls-fixture.mjs";
+import { readdirSync } from "node:fs";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const TLS = join(ROOT, ".p0-tls");
-if (!existsSync(join(TLS, "trust.json"))) execFileSync(process.execPath, [join(ROOT, "scripts/tls-fixture.mjs")], { stdio: "inherit" });
-const ca = readFileSync(join(TLS, "ca.crt"));
-const lookup = (host, opts, cb) => (opts?.all ? cb(null, [{ address: "127.0.0.1", family: 4 }]) : cb(null, "127.0.0.1", 4));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const results = [];
-const add = (id, ok, detail) => { results.push({ id, ok, detail }); console.log(`${ok ? "PASS" : "FAIL"}  ${id}  ${detail}`); };
+const t = createReport("live-hardening");
+const at = (name, port) => `https://${name}.example:${port}`;
+const HANA = worldUrl("hana"), ALICE = worldUrl("alice");
+const work = mkdtempSync(join(tmpdir(), "chw-hardening-"));
 
-function req(origin, path, { method = "GET", body, timeout = 3000 } = {}) {
-  return new Promise((resolve) => {
-    const u = new URL(path, origin);
-    const r = httpsRequest(u, { method, lookup, ca, servername: u.hostname, timeout, headers: body ? { "content-type": "application/json" } : {} }, (res) => {
-      const chunks = [];
-      res.on("data", (c) => chunks.push(c));
-      res.on("end", () => {
-        const text = Buffer.concat(chunks).toString("utf8");
-        let json = null; try { json = JSON.parse(text); } catch { /* ignore */ }
-        resolve({ status: res.statusCode, json, text });
-      });
+async function withNode(name, port, args, env, action) {
+  const p = startNode(name, port, args, env);
+  try {
+    if (!(await waitHealth(at(name, port), name))) throw new Error(`node on ${port} did not start: ${p.log}`);
+    await action(at(name, port), p);
+  } finally { await stopNode(p); }
+}
+/** Send bytes that an HTTP library would refuse to send. */
+const rawRequest = (port, text) => new Promise((resolve) => {
+  let out = "";
+  const s = tlsConnect({ host: "127.0.0.1", port, servername: "alice.example", ca, minVersion: "TLSv1.3", ecdhCurve: GROUP, timeout: 3000 }, () => s.end(text));
+  s.on("data", (d) => { out += d; });
+  for (const e of ["close", "timeout", "error"]) s.on(e, () => { s.destroy(); resolve(Number(/^HTTP\/1\.1 (\d+)/.exec(out)?.[1] ?? 0)); });
+});
+
+const cases = [
+  () => withNode("alice", 9543, [], { P0_RATE_LIMIT: "2" }, async (o) => {
+    const codes = [];
+    for (let i = 0; i < 4; i++) codes.push((await arrive(o, ALICE, `sess-rate-${i}`, `nonce-rate-${String(i).padStart(6, "0")}`)).status);
+    t.add("LIVE-11 rate limit", codes.join() === "200,200,429,429", `codes=${codes}`);
+    const spoofed = await request(o, "/arrive", { method: "POST", body: {}, headers: { "x-forwarded-for": "203.0.113.9" } });
+    t.add("LIVE-11b forwarded header", spoofed.status === 429, "X-Forwarded-For is ignored without --trusted-proxy");
+  }),
+  () => withNode("alice", 9549, ["--trusted-proxy", "127.0.0.1"], { P0_RATE_LIMIT: "1" }, async (o) => {
+    const from = (ip) => request(o, "/arrive", { method: "POST", body: {}, headers: { "x-forwarded-for": ip } }).then((r) => r.status);
+    const codes = [await from("203.0.113.1"), await from("203.0.113.2"), await from("198.51.100.7, 203.0.113.1")];
+    t.add("LIVE-11c clients behind a proxy", codes.join() === "404,404,429", `separate buckets; a forged first entry does not help (${codes})`);
+    const six = [await from("2001:db8::1"), await from("2001:db8::2:3"), await from("2001:db8:0:1::1"), await from("::1"), await from("2001:db8:0:0:9:9:9:9")];
+    t.add("LIVE-11d IPv6 /64", six.join() === "404,429,404,404,429", `one /64 is one client in every spelling (${six})`);
+  }),
+  () => withNode("hana", 9544, ["--room-full"], {}, async (o) => {
+    const r = await arrive(o, HANA, "sess-full-01", "nonce-full-000001");
+    t.add("LIVE-12 room full", r.status === 409 && r.json.error === "E_ROOM_FULL", `status=${r.status} code=${r.json?.error}`);
+  }),
+  () => withNode("hana", 9545, ["--private"], {}, async (o) => {
+    const r = await arrive(o, HANA, "sess-priv-01", "nonce-priv-000001"), unknown = await arrive(o, `${HANA}x`, "sess-priv-02", "nonce-priv-000002");
+    t.add("LIVE-13 private world", r.status === 404 && r.json.error === "E_NOT_FOUND" && r.text === unknown.text, `status=${r.status} code=${r.json?.error}`);
+    const { descriptor } = await openNode(o, "hana"), path = new URL(HANA).pathname, nothing = await request(o, "/worlds/none/world.json");
+    const same = await Promise.all([path, path.replace("world.json", "scene/world.glb")].map((p) => request(o, p)));
+    t.add("LIVE-13b private world leaks nothing", descriptor.worlds.length === 0 && !JSON.stringify(descriptor).includes("rivate") && same.every((s) => s.status === 404 && s.text === nothing.text), "manifest, scene and descriptor look like an unknown world");
+  }),
+  () => withNode("hana", 9547, [], { P0_SESSION_QUOTA: "1" }, async (o) => {
+    const q1 = await arrive(o, HANA, "sess-quota-01", "nonce-quota-000001"), q2 = await arrive(o, HANA, "sess-quota-01", "nonce-quota-000002");
+    t.add("LIVE-14 session quota", q1.status === 200 && q2.status === 429 && q2.json.error === "E_SESSION_QUOTA", `first=${q1.status} second=${q2.status}`);
+  }),
+  () => withNode("alice", 9551, [], { P0_RATE_LIMIT: "1000" }, async (o, p) => {
+    const line = (path) => `GET ${path} HTTP/1.1\r\nHost: alice.example\r\nConnection: close\r\n\r\n`;
+    const paths = ["//", "http://[", "/%", "/%2e%2e/%2e%2e/etc/passwd", "/worlds/pixel-rooftop/../../package.json", "/worlds/pixel-rooftop/%2e%2e/node.key.json", "/worlds/pixel-rooftop/scene/", "/__proto__", "*"];
+    const codes = [];
+    for (const path of paths) codes.push(await rawRequest(9551, line(path)));
+    t.add("LIVE-21 hostile paths", codes.every((c) => c === 404) && p.exitCode === null, `codes=${codes}; process alive`);
+    const post = (raw, type = "application/json") => request(o, "/arrive", { method: "POST", raw, headers: { "content-type": type } }).then((r) => r.status);
+    const bodies = [await post("null"), await post("[]"), await post("{"), await post('{"targetWorld":["x"]}'), await post(JSON.stringify({ targetWorld: ALICE, sessionId: ["session-1"], nonce: { length: 20 } })), await post("x".repeat(5000)), await post("{}", "text/plain")];
+    t.add("LIVE-22 hostile bodies", bodies.join() === "404,404,400,404,400,413,415" && (await waitHealth(o, "alice", 3)), `codes=${bodies}`);
+    const method = await request(o, DESCRIPTOR_PATH, { method: "DELETE" });
+    t.add("LIVE-23 methods", method.status === 405, `DELETE -> ${method.status}`);
+  }),
+  // Identity changes run on a copy of the fixture so that other suites keep their state.
+  async () => {
+    const dir = join(work, "tls");
+    cpSync(TLS, dir, { recursive: true, verbatimSymlinks: true });
+    const env = { P0_TLS_DIR: dir }, state = stateFor("hana", dir), shipped = anchorOf("hana"), recoveryDir = join(dir, "recovery");
+    let old, rotatedPin, oldLog;
+    await withNode("hana", 9546, [], env, async (o) => {
+      old = await openNode(o, "hana");
+      oldLog = (await request(o, IDENTITY_PATH)).bytes;
     });
-    r.on("timeout", () => { r.destroy(); resolve({ status: 0, error: "timeout" }); });
-    r.on("error", (e) => resolve({ status: 0, error: e.code || e.message }));
-    if (body) r.write(JSON.stringify(body));
-    r.end();
-  });
-}
-async function waitHealth(origin, name, tries = 40) {
-  for (let i = 0; i < tries; i++) {
-    const r = await req(origin, "/healthz", { timeout: 800 });
-    if (r.status === 200 && r.json?.name === name) return true;
-    await sleep(150);
-  }
-  return false;
-}
-const procs = [];
-function start(name, port, args = [], env = {}) {
-  const p = spawn(process.execPath, [join(ROOT, "scripts/serve-node.mjs"), "--name", name, "--port", String(port), ...args], {
-    cwd: ROOT, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"],
-  });
-  procs.push(p);
-  return p;
-}
-async function stop(p, port) {
-  p.kill("SIGTERM");
-  for (let i = 0; i < 30; i++) {
-    const r = await req(`https://localhost:${port}`, "/healthz", { timeout: 200 });
-    if (r.status === 0) return;
-    await sleep(100);
-  }
-}
-const arrive = (origin, world, sessionId, nonce) => req(origin, "/arrive", { method: "POST", body: { targetWorld: world, sessionId, nonce } });
-
+    cpSync(dir, join(work, "stolen"), { recursive: true, verbatimSymlinks: true }); // everything the operator had before the change
+    await state.rotate();
+    await withNode("hana", 9546, [], env, async (o) => {
+      const node = await openNode(o, "hana", { pin: shipped });
+      rotatedPin = node.identity.pin;
+      const retired = old.identity.keys.map((k) => k.kid);
+      t.add("LIVE-15 key rotation", node.identity.change === "extended" && node.identity.id === old.identity.id && !node.identity.keys.some((k) => retired.includes(k.kid)), `same identity, all keys replaced, original anchor still valid (seq ${rotatedPin.seq})`);
+      t.add("LIVE-15b worlds after rotation", (await openWorld(o, "hana", node)).id === HANA, "world signed by the new author key");
+      const { verifyDescriptor, POLICY } = await import("../packages/crypto/src/index.mjs"), { provider } = await import("./lib/live.mjs");
+      await t.refuses("LIVE-15c retired node key", ["E_KEY_UNKNOWN"], () => verifyDescriptor(provider, POLICY, old.bytes, { origin: "https://hana.example:8444", identity: node.identity, now: Date.now() }), "fresh descriptor signed by the retired key");
+    });
+    // The thief replays the complete old state, still with valid certificates and keys.
+    await withNode("hana", 9552, [], { P0_TLS_DIR: join(work, "stolen") }, async (o) => {
+      await t.refuses("LIVE-24 rollback", "E_PIN_CONFLICT", () => openNode(o, "hana", { pin: rotatedPin }), "old log and descriptor against an advanced pin");
+      const stale = await openNode(o, "hana", { pin: shipped });
+      t.add("LIVE-24b documented limit", stale.identity.pin.seq === shipped.seq && oldLog.length > 0, "a client that never saw the rotation accepts the old state until its anchor expires");
+    });
+    // The thief also rotates with the stolen admin key; the owner recovers offline.
+    const thief = stateFor("hana", join(work, "stolen")), stolenPin = (await thief.rotate()).pin;
+    const recoveryPath = join(recoveryDir, readdirSync(recoveryDir).find((f) => f.startsWith("hana-")));
+    await state.recover({ recoveryPath, nextRecoveryPath: join(recoveryDir, "hana-next.key.json"), keep: 1 });
+    await withNode("hana", 9546, [], env, async (o) => {
+      const node = await openNode(o, "hana", { pin: stolenPin });
+      t.add("LIVE-25 recovery after theft", node.identity.change === "recovered" && node.identity.pin.generation === 1 && node.identity.id === old.identity.id, "a client on the thief's branch returns to the owner");
+      t.add("LIVE-25b worlds after recovery", (await openWorld(o, "hana", node)).id === HANA, "world signed again");
+      const later = node.identity.pin;
+      await withNode("hana", 9552, [], { P0_TLS_DIR: join(work, "stolen") }, (s) => t.refuses("LIVE-25c thief after recovery", "E_PIN_CONFLICT", () => openNode(s, "hana", { pin: later }), "stolen admin and node keys are dead"));
+    });
+  },
+];
 try {
-  // 1) rate limit: 2 requests / 10s
-  const rateNode = start("alice", 9543, [], { P0_RATE_LIMIT: "2", P0_TOKEN_TTL_MS: "5000" });
-  const rateOrigin = "https://alice.example:9543";
-  const upRate = await waitHealth(rateOrigin, "alice");
-  let codes = [];
-  for (let i = 0; i < 4; i++) {
-    const r = await arrive(rateOrigin, "https://alice.example:8443/worlds/pixel-rooftop/world.json", `sess-rate-${i}`, `nonce-rate-${String(i).padStart(6, "0")}`);
-    codes.push(r.status);
-  }
-  add("LIVE-11 rate limit", upRate && codes.includes(429) && codes.filter((c) => c === 200).length >= 2, `codes=${codes.join(",")}`);
-  await stop(rateNode, 9543);
-
-  // 2) room full
-  const fullNode = start("hana", 9544, ["--room-full"]);
-  const fullOrigin = "https://hana.example:9544";
-  const upFull = await waitHealth(fullOrigin, "hana");
-  const full = await arrive(fullOrigin, "https://hana.example:8444/worlds/neon-alley/world.json", "sess-full-01", "nonce-full-0001");
-  add("LIVE-12 room full", upFull && full.status === 409 && full.json?.error === "E_ROOM_FULL", `status=${full.status} code=${full.json?.error}`);
-  await stop(fullNode, 9544);
-
-  // 3) private world (indistinguishable from 404)
-  const privNode = start("hana", 9545, ["--private"]);
-  const privOrigin = "https://hana.example:9545";
-  const upPriv = await waitHealth(privOrigin, "hana");
-  const priv = await arrive(privOrigin, "https://hana.example:8444/worlds/neon-alley/world.json", "sess-priv-01", "nonce-priv-0001");
-  add("LIVE-13 private world", upPriv && priv.status === 404 && priv.json?.error === "E_NOT_FOUND", `status=${priv.status} code=${priv.json?.error}`);
-  await stop(privNode, 9545);
-
-  // 4) session quota: one active token per session in this fixture
-  const quotaNode = start("hana", 9547, [], { P0_SESSION_QUOTA: "1" });
-  const quotaOrigin = "https://hana.example:9547";
-  const upQuota = await waitHealth(quotaOrigin, "hana");
-  const q1 = await arrive(quotaOrigin, "https://hana.example:8444/worlds/neon-alley/world.json", "sess-quota-01", "nonce-quota-0001");
-  const q2 = await arrive(quotaOrigin, "https://hana.example:8444/worlds/neon-alley/world.json", "sess-quota-01", "nonce-quota-0002");
-  add("LIVE-14 session quota", upQuota && q1.status === 200 && q2.status === 429 && q2.json?.error === "E_SESSION_QUOTA", `first=${q1.status} second=${q2.status}`);
-  await stop(quotaNode, 9547);
-
-  // 5) key rotation: descriptor must verify with new pinned key, not the old one
-  const rotNode = start("hana", 9546);
-  const rotOrigin = "https://hana.example:9546";
-  const upRot = await waitHealth(rotOrigin, "hana");
-  const beforeDoc = (await req(rotOrigin, "/.well-known/weave-node.json")).json;
-  const oldX = beforeDoc?.node?.publicKey?.x;
-  await stop(rotNode, 9546);
-  const rotated = JSON.parse(execFileSync(process.execPath, [join(ROOT, "scripts/rotate-node-key.mjs"), "--name", "hana"], { encoding: "utf8" }));
-  const rotNode2 = start("hana", 9546);
-  const upRot2 = await waitHealth(rotOrigin, "hana");
-  const afterDoc = (await req(rotOrigin, "/.well-known/weave-node.json")).json;
-  const trust = JSON.parse(readFileSync(join(TLS, "trust.json"), "utf8"));
-  const pinned = trust.origins["https://hana.example:8444"].publicJwk;
-  const { signature, ...rest } = afterDoc || {};
-  const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: pinned.x }, format: "jwk" });
-  const sigOk = signature && cryptoVerify(null, Buffer.from(canonicalize(rest)), key, Buffer.from(String(signature.value).replace(/-/g, "+").replace(/_/g, "/"), "base64"));
-  add("LIVE-15 key rotation", upRot && upRot2 && oldX !== afterDoc?.node?.publicKey?.x && sigOk && rotated.newX === pinned.x, `old=${String(oldX).slice(0, 8)}… new=${String(pinned.x).slice(0, 8)}…`);
-  await stop(rotNode2, 9546);
-
-  const out = process.argv.includes("--json-out") ? process.argv[process.argv.indexOf("--json-out") + 1] : null;
-  if (out) writeFileSync(out, JSON.stringify({ suite: "live-hardening", generatedAt: new Date().toISOString(), results }, null, 2));
-} catch (err) {
-  add("LIVE-HARDENING-FATAL", false, err.message);
+  // Independent nodes on their own ports; a few at a time.
+  const queue = [...cases];
+  await Promise.all(Array.from({ length: 3 }, async () => { for (let c; (c = queue.shift());) await c().catch((err) => t.add("LIVE-HARDENING-FATAL", false, err.stack)); }));
 } finally {
-  for (const p of procs) { try { p.kill("SIGTERM"); } catch { /* ignore */ } }
+  await stopAll();
+  rmSync(work, { recursive: true, force: true });
 }
-const failed = results.filter((r) => !r.ok);
-console.log(`\nHARDENING RESULT: ${failed.length === 0 ? "PASS" : "FAIL"} (${results.length - failed.length}/${results.length})`);
-process.exit(failed.length ? 1 : 0);
+t.results.sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+await t.finish("HARDENING");
