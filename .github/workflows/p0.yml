@@ -8,26 +8,49 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: p0-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      # Actions are pinned to a commit; the comment names the tag it was taken from.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 10.32.1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 24
+          node-version: 24.24.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+
+      - name: Crypto and supply-chain gate
+        run: node scripts/crypto-gate.mjs
+      - name: Known vulnerabilities
+        run: pnpm audit --audit-level low
       - run: node scripts/check-licenses.mjs
       - name: REUSE lint
         run: |
           python3 -m venv /tmp/reuse-venv
-          /tmp/reuse-venv/bin/pip install --quiet 'reuse[charset-normalizer]'
+          /tmp/reuse-venv/bin/pip install --quiet 'reuse[charset-normalizer]==6.2.0'
           /tmp/reuse-venv/bin/reuse lint
+
+      - name: Crypto layer (official vectors, protocol, storage, crash recovery)
+        run: pnpm --filter @choroweave/crypto test
+      - name: Protocol vectors
+        run: node scripts/shp-vectors.mjs
+      - name: Protocol vectors, independent Rust verifier
+        run: cargo run --locked --release --manifest-path conformance/rust-verifier/Cargo.toml -- fixtures/shp-0.2
+
       - run: pnpm run worlds:build
+      - name: Generated worlds are committed
+        run: git diff --exit-code -- worlds
       - run: pnpm --filter @choroweave/check test
       - run: pnpm --filter @choroweave/playground build
       - run: node scripts/validate.mjs --strict
@@ -39,7 +62,9 @@ jobs:
       - run: node scripts/node-hardening.mjs --json-out .p0-reports/live-hardening.json
 
       - id: chrome
-        uses: browser-actions/setup-chrome@v1
+        uses: browser-actions/setup-chrome@c785b87e244131f27c9f19c1a33e2ead956ab7ce # v1
+        with:
+          chrome-version: stable
       - name: Browser E2E (live)
         env:
           P0_LIVE: "1"
@@ -49,7 +74,8 @@ jobs:
 
       - name: Unified conformance report
         run: node scripts/p0-report.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
         with:
           name: p0-conformance
           path: |
