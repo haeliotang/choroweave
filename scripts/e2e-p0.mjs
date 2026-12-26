@@ -25,6 +25,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const LIVE = process.env.P0_LIVE === "1" || process.argv.includes("--live");
 const HEADED = process.env.P0_HEADED === "1";
 const BASE = process.env.P0_URL || (LIVE ? "https://alice.example:8443/" : "http://localhost:5173/");
+const LOAD_MS = 60_000; // patience for a busy machine; the cold start time is reported, not judged, here
 const live = LIVE ? await import("./lib/live.mjs") : null;
 
 const nodeProcs = {};
@@ -84,8 +85,8 @@ try {
     const p = await browser.newPage();
     try {
       await prepare(p);
-      await p.goto(`${BASE}?live=0&mode=fixture`, { waitUntil: "load", timeout: 25000 });
-      await p.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 25000 });
+      await p.goto(`${BASE}?live=0&mode=fixture`, { waitUntil: "load", timeout: LOAD_MS });
+      await p.waitForFunction(() => window.__P0__?.status().world, null, { timeout: LOAD_MS });
       return await use(p);
     } finally { await p.close(); }
   }
@@ -98,8 +99,8 @@ try {
   }
 
   const started = Date.now();
-  const document = await page.goto(BASE, { waitUntil: "load", timeout: 25000 });
-  await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 25000 });
+  const document = await page.goto(BASE, { waitUntil: "load", timeout: LOAD_MS });
+  await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: LOAD_MS });
   report.coldStartMs = Date.now() - started;
   console.log(`boot (${report.mode}): ${report.coldStartMs}ms`);
 
@@ -191,6 +192,17 @@ try {
     const csp = document.headers()["content-security-policy"] ?? "";
     check("content security policy", ["default-src 'none'", "script-src 'self'", "frame-ancestors 'none'"].every((d) => csp.includes(d)), csp.slice(0, 60));
 
+    // Gesture guard: a programmatic auto-traversal must be rejected and must not move.
+    const g0 = await page.evaluate(() => window.__P0__.status());
+    // Playwright's own call counts as a gesture, so wait inside the page until Chrome's 5 s activation is over.
+    const gcode = await page.evaluate(() => new Promise((done) => setTimeout(() => window.__P0__.traverse().then(() => "resolved", (e) => e.code || "rejected").then(done), 5500)));
+    const g1 = await page.evaluate(() => window.__P0__.status());
+    report.gesture = { code: gcode, unchanged: g0.world === g1.world };
+    const gestureOk = gcode === "E_GESTURE_REQUIRED" && g0.world === g1.world;
+    if (!gestureOk) failed++;
+    console.log(`gesture guard: ${gestureOk ? "PASS" : "FAIL"}`);
+    await page.close(); // it renders all the time, and the checks below use pages of their own
+
     /** Open a fresh page at A with one response from the network replaced, try the door, expect to stay. */
     async function hostile(name, code, pattern, change, { sent = 2 } = {}) {
       let replaced = 0;
@@ -222,26 +234,15 @@ try {
     await hostile("forged descriptor signature refused", "E_SIGNATURE_INVALID", `${at}/weave-node.json`, () => json(canonicalize(forged)), { sent: 0 });
     await hostile("grant for another world refused", "another world or session", `${at}/arrive/consume`, (body) => json(JSON.stringify({ ...JSON.parse(body), world: "https://hana.example:8444/worlds/other/world.json" })));
 
-    // Gesture guard: a programmatic auto-traversal must be rejected and must not move.
-    const g0 = await page.evaluate(() => window.__P0__.status());
-    // Playwright's own call counts as a gesture, so wait inside the page until Chrome's 5 s activation is over.
-    const gcode = await page.evaluate(() => new Promise((done) => setTimeout(() => window.__P0__.traverse().then(() => "resolved", (e) => e.code || "rejected").then(done), 5500)));
-    const g1 = await page.evaluate(() => window.__P0__.status());
-    report.gesture = { code: gcode, unchanged: g0.world === g1.world };
-    const gestureOk = gcode === "E_GESTURE_REQUIRED" && g0.world === g1.world;
-    if (!gestureOk) failed++;
-    console.log(`gesture guard: ${gestureOk ? "PASS" : "FAIL"}`);
-
     // Room-full fallback: new page, B restarted with --room-full, expect single-player entry.
     try {
-      await page.close();
       page = await browser.newPage();
       attach(page);
       await live.stopNode(nodeProcs.hana);
       startNode("hana", 8444, ["--room-full"]);
       if (!(await waitNodes())) throw new Error("room-full node failed to start");
-      await page.goto(BASE, { waitUntil: "load", timeout: 25000 });
-      await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 25000 });
+      await page.goto(BASE, { waitUntil: "load", timeout: LOAD_MS });
+      await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: LOAD_MS });
       await page.evaluate(() => window.__P0__.teleportToPortal());
       await page.keyboard.press("KeyE");
       await page.waitForFunction(() => document.querySelector("#portalDialog")?.open === true, null, { timeout: 5000 });
@@ -263,8 +264,8 @@ try {
       page = await browser.newPage();
       attach(page);
       await live.stopNode(nodeProcs.hana);
-      await page.goto(BASE, { waitUntil: "load", timeout: 25000 });
-      await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 25000 });
+      await page.goto(BASE, { waitUntil: "load", timeout: LOAD_MS });
+      await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: LOAD_MS });
       await page.evaluate(() => window.__P0__.teleportToPortal());
       await page.keyboard.press("KeyE");
       await page.waitForFunction(() => document.querySelector("#portalDialog")?.open === true, null, { timeout: 5000 });
