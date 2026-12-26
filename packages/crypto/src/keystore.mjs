@@ -9,7 +9,7 @@ import { argon2Sync, createCipheriv, createDecipheriv } from "node:crypto";
 import { canonicalBytes, formatTimestamp, fromBase64url, parseCanonical, requireMembers, toBase64url, toUtf8 } from "./encoding.mjs";
 import { keyId } from "./document.mjs";
 import { CryptoError, fail } from "./errors.mjs";
-import { readPrivateFile, writeFileAtomic } from "./files.mjs";
+import { readPrivateFile, writeFileAtomic, writeNewFile } from "./files.mjs";
 import { requireSuite } from "./policy.mjs";
 import { createSignature, generateKeyMaterial, suite, verifySignature } from "./suites.mjs";
 
@@ -91,5 +91,5 @@ export async function openKey(provider, policy, bytes, { id, purpose, passphrase
 
 export const writeKeyFile = async (path, ...args) => writeFileAtomic(path, await sealKey(...args), 0o600);
 /** Never replaces a file: an overwritten recovery key cannot be repaired. */
-export const writeNewKeyFile = async (path, ...args) => writeFileAtomic(path, await sealKey(...args), 0o600, { exclusive: true });
+export const writeNewKeyFile = async (path, ...args) => writeNewFile(path, await sealKey(...args), 0o600);
 export const readKeyFile = async (path, provider, policy, options) => openKey(provider, policy, readPrivateFile(path), options);

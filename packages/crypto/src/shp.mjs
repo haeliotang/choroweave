@@ -10,7 +10,7 @@ export const IDENTITY_PATH = "/.well-known/weave-identity.json";
 export const DESCRIPTOR_PATH = "/.well-known/weave-node.json";
 export const LIMITS = Object.freeze({ manifest: 65536, descriptor: 65536, identity: 1024 * 1024, scene: 64 * 1024 * 1024 });
 
-const HOST = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])$/;
+const HOST = /^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const LOCAL = /(?:^|\.)(?:localhost|local|internal|lan|home|corp|intranet|arpa)$/;
 
 /**
@@ -50,11 +50,19 @@ export async function verifyDescriptor(provider, policy, bytes, { origin, identi
   if (identity.id !== did) fail("E_ISSUER", "identity does not belong to this origin");
   const d = await verifyDocument(provider, policy, bytes, { type: "node-descriptor", issuer: did, keys: identity.keys, now });
   requireMembers(d, ["type", "schemaVersion", "protocol", "node", "identity", "capabilities", "worlds", "proof"], "descriptor");
-  if (d.type !== "node-descriptor" || d.schemaVersion !== VERSION || d.protocol?.name !== "SHP" || !d.protocol.versions?.includes?.(VERSION)) fail("E_VERSION_UNSUPPORTED", "not an SHP 0.2 descriptor");
+  if (d.type !== "node-descriptor" || d.schemaVersion !== VERSION || d.protocol?.name !== "SHP" || !Array.isArray(d.protocol.versions) || !d.protocol.versions.includes(VERSION)) fail("E_VERSION_UNSUPPORTED", "not an SHP 0.2 descriptor");
   if (d.node?.id !== did || d.node.origin !== origin) fail("E_ISSUER", "descriptor names another node");
+  requireMembers(d.protocol, ["name", "versions"], "protocol");
+  requireMembers(d.node, ["id", "origin"], "node");
+  requireMembers(d.identity, ["generation", "seq", "head"], "identity");
   const { generation, seq, head } = identity.pin;
   if (d.identity?.generation !== generation || d.identity.seq !== seq || d.identity.head !== head) fail("E_IDENTITY_STALE", "descriptor and identity log do not match");
   if (!Array.isArray(d.worlds) || d.worlds.length > 256) fail("E_FORMAT", "malformed worlds list");
+  if (!isObject(d.capabilities)) fail("E_FORMAT", "capabilities must be an object");
+  for (const w of d.worlds) {
+    requireMembers(w, ["url", "title", "digest"], "listed world");
+    if (!isWorldUrl(w.url) || typeof w.title !== "string" || !/^sha384:[0-9a-f]{96}$/.test(w.digest)) fail("E_FORMAT", "malformed listed world");
+  }
   return d;
 }
 

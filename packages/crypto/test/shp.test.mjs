@@ -23,7 +23,7 @@ const [, node, author] = alice.privateKeys;
 const manifest = { schemaVersion: "0.2", protocol: { name: "SHP", version: "0.2" }, id: URL_A, author: { name: "A", did: alice.id }, entry: { scene: "scene/w.glb", digest: `sha256:${"0".repeat(64)}` }, portals: [] };
 const signWorld = async (doc, id = alice.id, key = author) => canonicalBytes(await signDocument(provider, policy, { document: doc, type: "world-manifest", issuer: id, key, created: NOW }));
 const world = await signWorld(manifest);
-const listing = async (bytes, url = URL_A) => ({ url, digest: await digest(provider, "SHA-384", bytes) });
+const listing = async (bytes, url = URL_A) => ({ url, title: "A", digest: await digest(provider, "SHA-384", bytes) });
 const { id: _id, recovery: _r, ...head } = alice.pin;
 const describe = async (over = {}, id = alice.id, key = node) => canonicalBytes(await signDocument(provider, policy, {
   document: { type: "node-descriptor", schemaVersion: "0.2", protocol: { name: "SHP", versions: ["0.2"] }, node: { id: alice.id, origin: ORIGIN }, identity: head, capabilities: {}, worlds: [await listing(world)], ...over },
@@ -41,6 +41,10 @@ test("descriptor: another trusted identity cannot speak for this origin", async 
   await assert.rejects(openNode(await describe({ identity: { ...head, seq: 1 } })), { code: "E_IDENTITY_STALE" });
   await assert.rejects(openNode(await describe({ schemaVersion: "0.1" })), { code: "E_VERSION_UNSUPPORTED" });
   await assert.rejects(openNode(await describe(), { now: NOW + 600_000 }), { code: "E_EXPIRED" });
+  const entry = await listing(world);
+  for (const over of [{ capabilities: 5 }, { node: { id: alice.id, origin: ORIGIN, x: 1 } }, { identity: { ...head, x: 1 } }, { protocol: { name: "SHP", versions: ["0.2"], x: 1 } },
+    { worlds: [null] }, { worlds: [{ ...entry, x: 1 }] }, { worlds: [{ ...entry, url: 7 }] }, { worlds: [{ ...entry, digest: "sha256:00" }] }]) await assert.rejects(openNode(await describe(over)), { code: "E_FORMAT" }, JSON.stringify(over).slice(0, 80));
+  await assert.rejects(openNode(await describe({ protocol: { name: "SHP", versions: "0.2" } })), { code: "E_VERSION_UNSUPPORTED" });
 });
 
 test("world: must be listed, unchanged, signed by the expected author and served at its id", async () => {

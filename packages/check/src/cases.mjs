@@ -45,7 +45,8 @@ const HANDOFFS = ["same-instance", "cross-instance", "new-session"];
  * Run the 22 P0 conformance cases (WC-SHP-001..022) against one world manifest.
  * 004, 005, 009, 012, 013, 018 and 019 run the shared SHP 0.2 security code. 010, 011, 014, 016,
  * 017, 020 and 022 only model the contract with the mock session. The live suites run 010, 011, 014,
- * 016, 017 and 020 for real; cycle detection (022) has no runtime implementation yet.
+ * 016, 017 and 020 for real, but 010 only for cross-instance: the viewer has no other handoff mode.
+ * Cycle detection (022) has no runtime implementation yet.
  */
 export async function runConformance(manifest, identity) {
   identity ??= await testIdentity();
@@ -179,7 +180,10 @@ export async function runConformance(manifest, identity) {
   {
     const s = createMockSession();
     const wl = manifest.capabilities.sync.whitelist;
-    const [, name, property] = /^\/nodes\/\{(\w+)\}\/(.+)$/.exec(wl.find((p) => p.startsWith("/nodes/{")) ?? "") ?? [], index = { [name]: 0, other: 1 };
+    const [, name, property] = /^\/nodes\/\{(\w+)\}\/(.+)$/.exec(wl.find((p) => p.startsWith("/nodes/{")) ?? "") ?? [];
+    let other = "other";
+    while (wl.some((p) => p.includes(`{${other}}`))) other += "x"; // a node that no pointer allows
+    const index = { [name]: 0, [other]: 1 };
     const allowed = name ? s.writePointer(`/nodes/0/${property}`, wl, index) : { ok: wl.every((p) => s.writePointer(p, wl, index).ok) };
     const denied = [`/nodes/1/${property}`, "/nodes/999/scale", `/nodes/0/${property}/x`].map((p) => s.writePointer(p, wl, index));
     add("WC-SHP-015", "M", allowed.ok && denied.every((d) => d.code === "E_NOT_WRITABLE"), "same property of another node and other pointers dropped");

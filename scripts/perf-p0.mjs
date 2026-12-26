@@ -20,6 +20,7 @@
  * cannot be claimed by merely changing a label.
  */
 import { chromium } from "playwright-core";
+import { POLICY } from "../packages/crypto/src/index.mjs";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createServer, isIP } from "node:net";
 import { promises as dns } from "node:dns";
@@ -99,7 +100,7 @@ function tlsProbe(url, path, ca = null) {
   return new Promise((resolve) => {
     let u;
     try { u = new URL(path, url); } catch { return resolve({ ok: false, error: "invalid url" }); }
-    const r = httpsRequest(u, { servername: u.hostname, rejectUnauthorized: true, timeout: 8000, ...(ca ? { ca } : {}) }, (res) => {
+    const r = httpsRequest(u, { servername: u.hostname, rejectUnauthorized: true, timeout: 8000, minVersion: POLICY.tls.minVersion, ecdhCurve: POLICY.tls.groups.join(":"), ...(ca ? { ca } : {}) }, (res) => {
       res.resume();
       resolve({ ok: true, status: res.statusCode, protocol: res.socket?.getProtocol?.(), cipher: res.socket?.getCipher?.()?.name || null, authorized: res.socket?.authorized ?? null, servername: u.hostname });
     });

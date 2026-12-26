@@ -5,7 +5,7 @@
  * Anchors are compiled into the client; they are never fetched from a node.
  */
 import {
-  CryptoError, DESCRIPTOR_PATH, IDENTITY_PATH, LIMITS, POLICY, didForOrigin, digest, isWorldUrl, originForDid,
+  CryptoError, DESCRIPTOR_PATH, IDENTITY_PATH, LIMITS, POLICY, didForOrigin, digest, isWorldUrl, missingPrimitives, originForDid,
   resolveIdentity, toBase64url, verifyDescriptor, verifyScene, verifyWorld,
 } from "@choroweave/crypto";
 import { createWebProvider } from "@choroweave/crypto/web";
@@ -53,7 +53,8 @@ const pinStore = {
 
 export async function createTrust(trustFile) {
   const provider = await createWebProvider();
-  for (const p of ["ML-DSA-65", "Ed25519"]) if (!provider.supports(p)) fail("E_ALG_UNAVAILABLE", `this browser has no native ${p}; live worlds cannot be verified`);
+  const missing = missingPrimitives(provider, POLICY, ["identity-admin", "node", "author"]);
+  if (missing.length) fail("E_ALG_UNAVAILABLE", `this browser has no native ${missing.join(" and ")}; live worlds cannot be verified`);
   const anchors = new Map(trustFile.anchors.map((a) => [a.id, a]));
   const nodes = new Map();
 

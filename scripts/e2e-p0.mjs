@@ -15,7 +15,8 @@
  * host name checks; live-conformance covers those.
  */
 import { chromium } from "playwright-core";
-import { existsSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,6 +28,7 @@ const HEADED = process.env.P0_HEADED === "1";
 const BASE = process.env.P0_URL || (LIVE ? "https://alice.example:8443/" : "http://localhost:5173/");
 const LOAD_MS = 60_000; // patience for a busy machine; the cold start time is reported, not judged, here
 const live = LIVE ? await import("./lib/live.mjs") : null;
+const { stateFor } = LIVE ? await import("./tls-fixture.mjs") : {};
 
 const nodeProcs = {};
 const startNode = (name, port, extra = []) => (nodeProcs[name] = live.startNode(name, port, extra));
@@ -241,6 +243,29 @@ try {
       if (real.status !== 200) throw new Error(`node answered ${real.status}`);
       return json(JSON.stringify({ ...real.json, world: "https://hana.example:8444/worlds/other/world.json" }));
     });
+
+    await hostile("redirect refused", "Failed to fetch", `${at}/weave-node.json`, async () => ({ status: 302, headers: { location: "https://alice.example:8443/.well-known/weave-node.json", "access-control-allow-origin": "*" } }), { sent: 0 });
+
+    // B changes its keys, on a copy of its state. The compiled-in anchor stays the same.
+    const copy = mkdtempSync(join(tmpdir(), "chw-e2e-"));
+    try {
+      cpSync(live.TLS, copy, { recursive: true, verbatimSymlinks: true });
+      const state = stateFor("hana", copy), recoveryDir = join(copy, "recovery");
+      const restart = async () => { await live.stopNode(nodeProcs.hana); nodeProcs.hana = live.startNode("hana", 8444, [], { P0_TLS_DIR: copy }); if (!(await waitNodes())) throw new Error("node B failed to restart"); };
+      const enter = () => withPage((p) => p.evaluate(async () => {
+        const message = await window.__P0__.traverse().then(() => "entered", (e) => e.message);
+        const key = Object.keys(localStorage).find((k) => k.includes("hana"));
+        return { message, world: window.__P0__.status().world, seq: key ? JSON.parse(localStorage.getItem(key)).seq : null };
+      }));
+      const { pin } = await state.rotate();
+      await restart();
+      const rotated = await enter();
+      check("follows a key rotation", rotated.message === "entered" && rotated.world.includes("neon-alley") && rotated.seq === pin.seq, `${rotated.message}; pin moved to seq ${rotated.seq}`);
+      await state.recover({ recoveryPath: join(recoveryDir, readdirSync(recoveryDir).find((f) => f.startsWith("hana-"))), nextRecoveryPath: join(recoveryDir, "hana-next.key.json") });
+      await restart();
+      const recovered = await enter();
+      check("recovery needs a new anchor", recovered.message.includes("E_RECOVERY_UNVERIFIABLE") && recovered.world.includes("pixel-rooftop"), recovered.message.slice(0, 110));
+    } finally { rmSync(copy, { recursive: true, force: true }); }
 
     // Room-full fallback: new page, B restarted with --room-full, expect single-player entry.
     try {

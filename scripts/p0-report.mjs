@@ -35,7 +35,7 @@ const hardening = read("live-hardening.json");
 const browser = read("live-browser.json");
 
 // A truncated or empty report must not count as a pass.
-const MINIMUM = { "live-node": 25, "live-hardening": 19, "live-browser": 25 };
+const MINIMUM = { "live-node": 25, "live-hardening": 23, "live-browser": 28 };
 const complete = (passed, total, minimum) => passed === total && total >= minimum;
 const suites = [];
 suites.push({

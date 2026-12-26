@@ -65,6 +65,9 @@ const SUITES = new Map([
 export function suite(alg) {
   return (typeof alg === "string" && SUITES.get(alg)) || fail("E_ALG_UNKNOWN", "unknown signature suite");
 }
+/** Primitives without which this platform cannot verify what the policy prefers for these purposes. */
+export const missingPrimitives = (provider, policy, purposes) =>
+  [...new Set(purposes.flatMap((p) => suite(policy.preferred[p]).primitives))].filter((p) => !provider.supports(p));
 export const suiteNames = () => [...SUITES.keys()];
 
 function checkInputs(s, ctx, sizes) {

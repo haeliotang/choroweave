@@ -13,6 +13,7 @@
 import { createServer } from "node:https";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { isIP } from "node:net";
 import { Readable } from "node:stream";
 import { extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,8 @@ if (!/^[a-z][a-z0-9-]{0,31}$/.test(NAME)) throw new Error("--name must be a simp
 const TOKEN_TTL_MS = integer(process.env.P0_TOKEN_TTL_MS ?? 5000, "P0_TOKEN_TTL_MS", 100, 60_000);
 const RATE_LIMIT = integer(process.env.P0_RATE_LIMIT ?? 60, "P0_RATE_LIMIT", 1, 100_000); // POST requests per 10 s and client
 const SESSION_QUOTA = integer(process.env.P0_SESSION_QUOTA ?? 3, "P0_SESSION_QUOTA", 1, 100); // tokens per session and 10 min
+const STALL_MS = integer(process.env.P0_STALL_MS ?? 30_000, "P0_STALL_MS", 100, 600_000); // a connection without progress is closed
+const MAX_CONNECTIONS_PER_CLIENT = 64; // browsers use about 6
 const TRUSTED_PROXY = arg("trusted-proxy", null); // its last X-Forwarded-For entry names the client
 const HOST = arg("host", "127.0.0.1");
 const ROOM_FULL = args.includes("--room-full");
@@ -100,9 +103,18 @@ const arrivals = createArriveStore({ ttlMs: TOKEN_TTL_MS, sessionQuota: SESSION_
 const RATE_WINDOW_MS = 10_000, MAX_CLIENTS = 10_000, buckets = new Map();
 setInterval(() => { arrivals.sweep(); const t = Date.now(); for (const [k, b] of buckets) if (t - b.start > RATE_WINDOW_MS) buckets.delete(k); }, 30_000).unref();
 
+/** Proxies write addresses as ip, ip:port, [ip] or [ip]:port. Returns "" for anything else. */
+function plainAddress(text) {
+  const ip = text.trim().replace(/^\[(.+)\](?::\d+)?$/, "$1").replace(/^([\d.]+):\d+$/, "$1").replace(/^::ffff:(?=[\d.]+$)/i, "");
+  return isIP(ip) ? ip : "";
+}
+const peerOf = (socket) => plainAddress(socket.remoteAddress ?? "");
 function clientOf(req) {
-  let ip = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
-  if (TRUSTED_PROXY && ip === TRUSTED_PROXY) ip = String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1).trim() || ip;
+  let ip = peerOf(req.socket);
+  if (TRUSTED_PROXY && ip === TRUSTED_PROXY) ip = plainAddress(String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)) || ip;
+  return groupOf(ip);
+}
+function groupOf(ip) {
   if (!ip.includes(":")) return ip;
   const [head, tail] = ip.split("::").map((part) => (part ? part.split(":") : [])); // "::" stands for the missing zero groups
   const groups = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill("0"), ...tail] : head;
@@ -185,8 +197,16 @@ const server = createServer(
   },
 );
 server.maxConnections = 2000;
+server.timeout = STALL_MS; // no byte moved in either direction, also while a client does not read a response
+const open = new Map();
+server.on("connection", (socket) => {
+  const peer = peerOf(socket), client = groupOf(peer), count = (open.get(client) ?? 0) + 1;
+  if (count > MAX_CONNECTIONS_PER_CLIENT && peer !== TRUSTED_PROXY) return socket.destroy();
+  open.set(client, count);
+  return socket.once("close", () => { const left = open.get(client) - 1; if (left) open.set(client, left); else open.delete(client); });
+});
 server.listen(PORT, HOST, () => {
   console.log(`[p0-node ${NAME}] ${ORIGIN} on ${HOST}:${PORT}; generation ${identity.pin.generation} seq ${identity.pin.seq}; ${POLICY.tls.minVersion} ${POLICY.tls.groups}; policy ${POLICY.version}`);
   console.log(`[p0-node ${NAME}] token ttl ${TOKEN_TTL_MS}ms; rate ${RATE_LIMIT}/10s; quota ${SESSION_QUOTA}/session; roomFull=${ROOM_FULL} private=${PRIVATE}; pid ${process.pid}`);
 });
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { server.close(() => process.exit(0)); server.closeIdleConnections(); });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => server.closeAllConnections(), 5000); });

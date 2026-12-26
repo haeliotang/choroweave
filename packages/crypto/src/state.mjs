@@ -10,8 +10,8 @@
  *   revisions/<n>/owner/{identity-admin,author}.key.json   stays with the owner
  *   revisions/<n>/server/{node.key.json,identity.json,pin.json,worlds/<name>/...}   goes to the node
  */
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { canonicalBytes, parseCanonical } from "./encoding.mjs";
 import { digest, signDocument, verifyDocument } from "./document.mjs";
 import { fail } from "./errors.mjs";
@@ -117,9 +117,17 @@ export function openState(dir, { provider, policy, passphrase = null, nodePassph
   const newKeys = (purposes) => Promise.all(purposes.map((p) => generateKey(provider, policy, p)));
 
   function checkRecoveryPath(path) {
-    let parent = dirname(resolve(path)), missing = ".";
-    while (!existsSync(parent)) { missing = join(basename(parent), missing); parent = dirname(parent); }
-    if (!relative(realpathSync(dir), join(realpathSync(parent), missing, "x")).startsWith(`..${sep}`)) fail("E_RECOVERY_LOCATION", "the recovery key must be stored outside the identity directory");
+    // Compare the directories themselves: names can differ in case or lead through symlinks.
+    const own = statSync(dir);
+    let at = dirname(resolve(path));
+    while (!existsSync(at)) at = dirname(at);
+    let inside = false;
+    for (at = realpathSync(at); ; at = dirname(at)) {
+      const st = statSync(at);
+      inside ||= st.dev === own.dev && st.ino === own.ino;
+      if (at === dirname(at)) break;
+    }
+    if (inside) fail("E_RECOVERY_LOCATION", "the recovery key must be stored outside the identity directory");
     if (existsSync(path)) fail("E_EXISTS", "recovery key file already exists");
   }
   async function newRecoveryKey(id, path) {
@@ -135,8 +143,22 @@ export function openState(dir, { provider, policy, passphrase = null, nodePassph
     return { revision, log, identity: await verifyIdentity(provider, policy, read(join(revision, "server", "identity.json")), { pin: readPin(join(revision, "server")), now: now() }) };
   }
 
+  /**
+   * The state that a new trust anchor may name. Checks every signature from the first entry, because the
+   * anchor will be the only authority. An entry whose suite the policy no longer allows needs
+   * `trustStoredPin`: the owner then relies on the pin stored at the last change.
+   */
+  async function inspectForAnchor({ trustStoredPin = false } = {}) {
+    const { revision, log, identity } = await inspect();
+    if (trustStoredPin) return identity;
+    const full = await inspectIdentity(provider, policy, read(join(revision, "server", "identity.json")), log.id, now());
+    if (full.pin.head !== identity.pin.head) fail("E_PIN_CONFLICT", "stored pin and log differ");
+    return full;
+  }
+
   return {
     inspect,
+    inspectForAnchor,
     init: ({ id, recoveryPath, worlds }) => locked(async () => {
       if (existsSync(join(dir, "current"))) fail("E_EXISTS", "identity already exists");
       const recovery = await newRecoveryKey(id, recoveryPath);
@@ -191,6 +213,9 @@ export async function loadServerSnapshot(serverDir, { provider, policy, passphra
   const key = await readKeyFile(join(root, "node.key.json"), provider, policy, { id, purpose: "node", passphrase });
   if (!identity.keys.some((k) => k.kid === key.kid)) fail("E_KEYSTORE", "node key is not active in the identity log");
   const worlds = readServedWorlds(root);
-  for (const w of worlds) await verifyDocument(provider, policy, w.bytes, { type: "world-manifest", issuer: w.manifest.author.did, keys: identity.keys, now: now() });
+  for (const w of worlds) {
+    const manifest = await verifyDocument(provider, policy, w.bytes, { type: "world-manifest", issuer: id, keys: identity.keys, now: now() });
+    await verifyScene(provider, w.scene, manifest.entry.digest); // do not list a world that no client can enter
+  }
   return { id, identity, identityBytes, key, worlds };
 }

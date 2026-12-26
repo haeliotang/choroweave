@@ -9,11 +9,12 @@
  *   weave-check ./signed --identity weave-identity.json --pin pin.json --strict
  *
  * A signature is only reported as trusted against an identity log and a pin that
- * you supply. --strict fails for anything else, including an unsigned world.
+ * you supply. --strict, or giving a log or a pin, fails for anything else,
+ * including an unsigned world. --strict also needs the scene.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { POLICY, checkPin, verifyDocument, verifyIdentity, verifyScene } from "@choroweave/crypto";
+import { POLICY, checkPin, parseTimestamp, verifyDocument, verifyIdentity, verifyScene } from "@choroweave/crypto";
 import { createNodeProvider } from "@choroweave/crypto/node";
 import { validateManifest } from "./manifest.mjs";
 import { runConformance } from "./cases.mjs";
@@ -24,6 +25,7 @@ const path = args.find((a, i) => !a.startsWith("-") && !["--identity", "--pin"].
 const asJson = args.includes("--json");
 const conformance = args.includes("--conformance");
 const strict = args.includes("--strict");
+const mustTrust = strict || args.includes("--identity") || args.includes("--pin");
 
 if (!path) {
   console.error("usage: weave-check <world-dir> [--conformance] [--json] [--strict] [--identity FILE --pin FILE]");
@@ -47,6 +49,7 @@ async function signatureStatus() {
   if (!option("--identity") || !option("--pin")) return { status: "unverified", reason: "signed, but no --identity and --pin to check it against" };
   try {
     const provider = createNodeProvider(), pin = checkPin(JSON.parse(readFileSync(option("--pin"), "utf8")));
+    if (pin.expires !== undefined && parseTimestamp(pin.expires) <= Date.now()) return { status: "invalid", reason: "E_ANCHOR_EXPIRED: the pin has expired" };
     const { keys, id } = await verifyIdentity(provider, POLICY, new Uint8Array(readFileSync(option("--identity"))), { pin });
     await verifyDocument(provider, POLICY, bytes, { type: "world-manifest", issuer: id, keys });
     return { status: "trusted", reason: `signed by ${id}` };
@@ -64,7 +67,7 @@ const cases = conformance && !v.errors.length ? await runConformance(manifest) :
 const failedCases = cases.filter((c) => !c.ok);
 const errors = [...v.errors];
 if (conformance && !cases.length) errors.push("conformance: not run, the manifest is invalid");
-if (sig.status === "invalid" || (strict && sig.status !== "trusted")) errors.push(`signature: ${sig.status} (${sig.reason})`);
+if (sig.status === "invalid" || (mustTrust && sig.status !== "trusted")) errors.push(`signature: ${sig.status} (${sig.reason})`);
 if (!["matches", "missing", "not checked"].includes(scene) || (strict && scene !== "matches")) errors.push(`scene: ${scene}`);
 
 const report = {

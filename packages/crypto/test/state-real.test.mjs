@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { currentRevision, keyPath, loadServerSnapshot, openState, readKeyFile } from "../src/node.mjs";
+import { writeNewFile } from "../src/files.mjs";
 import { policy, provider } from "./helpers.mjs";
 
 const TMP = mkdtempSync(join(tmpdir(), "chw-crypto-"));
@@ -39,8 +40,28 @@ test("the recovery key never lands in the identity directory and never replaces 
   const dir = join(TMP, "real dir"), link = join(TMP, "link");
   mkdirSync(dir); symlinkSync(dir, link);
   const state = openState(link, { provider, policy });
-  for (const path of [join(link, "offline", "r.json"), join(dir, "a", "b", "r.json"), join(link, "r.json")]) await assert.rejects(state.init({ id: ID, recoveryPath: path, worlds }), { code: "E_RECOVERY_LOCATION" });
+  const otherCase = join(TMP, "REAL DIR"); // the same directory where file names ignore case, as on macOS
+  for (const path of [...(existsSync(otherCase) ? [join(otherCase, "r.json")] : []), join(link, "offline", "r.json"), join(dir, "a", "b", "r.json"), join(link, "r.json")]) await assert.rejects(state.init({ id: ID, recoveryPath: path, worlds }), { code: "E_RECOVERY_LOCATION" });
   const shared = join(TMP, "shared.json"); // two identities, one output path, at the same time
   const runs = await Promise.allSettled(["one", "two"].map((n) => openState(join(TMP, n), { provider, policy }).init({ id: ID, recoveryPath: shared, worlds })));
   assert.deepEqual(runs.map((r) => r.reason?.code ?? r.status).sort(), ["E_EXISTS", "fulfilled"]);
+});
+
+test("a new file is exclusive on file systems without hard links too", () => {
+  const path = join(TMP, "usb.json"), noLinks = { link: () => { throw Object.assign(new Error("no links"), { code: "ENOTSUP" }); } };
+  writeNewFile(path, Buffer.from("one"), 0o600, noLinks);
+  assert.throws(() => writeNewFile(path, Buffer.from("two"), 0o600, noLinks), { code: "EEXIST" });
+  assert.equal(readFileSync(path, "utf8"), "one");
+});
+
+test("an anchor is only exported from a fully verified log, and a node refuses a damaged scene", async () => {
+  const dir = join(TMP, "anchor"), state = openState(dir, { provider, policy });
+  const { pin } = await state.init({ id: ID, recoveryPath: join(TMP, "anchor-r.json"), worlds });
+  assert.deepEqual((await state.inspectForAnchor()).pin, pin);
+  const server = join(currentRevision(dir), "server"), log = join(server, "identity.json"), good = readFileSync(log, "utf8");
+  writeFileSync(log, good.replace(/("value":")(.)/, (_, k, c) => k + (c === "A" ? "B" : "A")));
+  await assert.rejects(state.inspectForAnchor(), { code: "E_SIGNATURE_INVALID" });
+  writeFileSync(log, good);
+  writeFileSync(join(server, "worlds", "pixel-rooftop", "scene", "world.glb"), "corrupt");
+  await assert.rejects(loadServerSnapshot(server, { provider, policy }), { code: "E_ASSET_MISMATCH" });
 });

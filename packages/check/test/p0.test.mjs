@@ -111,6 +111,34 @@ test("a world without portals passes; a manifest that is not an object is report
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("the schema requires what the shared checks need", () => {
+  const { required } = JSON.parse(readFileSync(join(ROOT, "schemas/world-manifest.schema.json"), "utf8"));
+  for (const name of ["schemaVersion", "protocol", "id", "author", "entry", "portals"]) assert.ok(required.includes(name), name);
+});
+
+test("with a log or a pin, unsigned worlds and expired pins fail without --strict", () => {
+  const dir = join(ROOT, "examples/pixel-rooftop/signed"), work = mkdtempSync(join(tmpdir(), "chw-pin-"));
+  try {
+    const run = (world, pin) => spawnSync(process.execPath, [join(CHECK, "src/cli.mjs"), world, "--json", "--identity", join(dir, "weave-identity.json"), "--pin", pin], { encoding: "utf8" });
+    const signature = (r) => JSON.parse(r.stdout).manifest.signature;
+    execFileSync("cp", [join(dir, "world.json"), work]); // the example has no scene file
+    const good = run(work, join(dir, "pin.json"));
+    assert.deepEqual([good.status, signature(good).status], [0, "trusted"]);
+    writeFileSync(join(work, "pin.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(dir, "pin.json"), "utf8")), expires: "2020-01-01T00:00:00Z" }));
+    const expired = run(work, join(work, "pin.json"));
+    assert.equal(expired.status, 1);
+    assert.match(signature(expired).reason, /E_ANCHOR_EXPIRED/);
+    assert.equal(run(join(ROOT, "worlds/pixel-rooftop"), join(dir, "pin.json")).status, 1);
+  } finally { rmSync(work, { recursive: true, force: true }); }
+});
+
+test("whitelists may use any node name", async () => {
+  for (const whitelist of [["/nodes/{other}/translation"], ["/nodes/{radio}/translation", "/nodes/{other}/translation"]]) {
+    const m = load("pixel-rooftop"); m.capabilities.sync.whitelist = whitelist;
+    assert.equal((await runConformance(m, await testIdentity())).find((c) => c.id === "WC-SHP-015").ok, true, whitelist.join());
+  }
+});
+
 test("hostile portal targets are not enterable", () => {
   for (const u of ["http://x/w.json", "ipfs://cid", "https://localhost/w.json", "https://10.0.0.1/w.json", "https://192.168.1.9/w.json"]) {
     assert.equal(isEnterableTarget(u), false, u);

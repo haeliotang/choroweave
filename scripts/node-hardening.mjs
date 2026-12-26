@@ -7,11 +7,12 @@
  *
  *   node scripts/node-hardening.mjs [--json-out FILE]
  */
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connect as tlsConnect } from "node:tls";
-import { GROUP, TLS, anchorOf, arrive, ca, createReport, openNode, openWorld, request, startNode, stopAll, stopNode, waitHealth, worldUrl } from "./lib/live.mjs";
+import { GROUP, TLS, anchorOf, arrive, ca, createReport, openNode, openWorld, request, sleep, startNode, stopAll, stopNode, waitHealth, worldUrl } from "./lib/live.mjs";
 import { DESCRIPTOR_PATH, IDENTITY_PATH } from "../packages/crypto/src/index.mjs";
 import { stateFor } from "./tls-fixture.mjs";
 import { readdirSync } from "node:fs";
@@ -50,6 +51,8 @@ const cases = [
     t.add("LIVE-11c clients behind a proxy", codes.join() === "404,404,429", `separate buckets; a forged first entry does not help (${codes})`);
     const six = [await from("2001:db8::1"), await from("2001:db8::2:3"), await from("2001:db8:0:1::1"), await from("::1"), await from("2001:db8:0:0:9:9:9:9")];
     t.add("LIVE-11d IPv6 /64", six.join() === "404,429,404,404,429", `one /64 is one client in every spelling (${six})`);
+    const forms = [await from("192.0.2.1:4000"), await from("192.0.2.1:4001"), await from("::ffff:192.0.2.2"), await from("192.0.2.2"), await from("[2001:db8:7::1]:443"), await from("2001:db8:7::2")];
+    t.add("LIVE-11e address spellings", forms.join() === "404,429,404,429,404,429", `ports, brackets and mapped addresses do not make new clients (${forms})`);
   }),
   () => withNode("hana", 9544, ["--room-full"], {}, async (o) => {
     const r = await arrive(o, HANA, "sess-full-01", "nonce-full-000001");
@@ -78,6 +81,28 @@ const cases = [
     const method = await request(o, DESCRIPTOR_PATH, { method: "DELETE" });
     t.add("LIVE-23 methods", method.status === 405, `DELETE -> ${method.status}`);
   }),
+  async () => {
+    const dist = join(work, "dist"), size = 8 << 20;
+    mkdirSync(dist); writeFileSync(join(dist, "index.html"), "x"); writeFileSync(join(dist, "big.bin"), Buffer.alloc(size, 1));
+    await withNode("alice", 9554, ["--client-dist", dist], { P0_STALL_MS: "4000" }, async (o, p) => {
+      const memory = () => Number(execFileSync("ps", ["-o", "rss=", "-p", String(p.pid)], { encoding: "utf8" })) / 1024;
+      const before = memory();
+      // Clients that ask for a large file and never read it.
+      const stalled = await Promise.all(Array.from({ length: 70 }, () => new Promise((resolve) => {
+        const s = tlsConnect({ host: "127.0.0.1", port: 9554, servername: "alice.example", ca, minVersion: "TLSv1.3", ecdhCurve: GROUP }, () => { s.pause(); s.write("GET /big.bin HTTP/1.1\r\nHost: alice.example\r\n\r\n"); resolve({ s, open: true }); });
+        s.on("error", () => resolve({ s, open: false }));
+      })));
+      const accepted = stalled.filter((c) => c.open).length;
+      await sleep(1000);
+      const grown = memory() - before;
+      t.add("LIVE-26 clients that do not read", grown < 150, `${accepted} times 8 MiB requested, node grew by ${Math.round(grown)} MiB`);
+      t.add("LIVE-26b connections per client", accepted === 64, `${accepted} of 70 accepted`);
+      let freed = false;
+      for (let i = 0; i < 40 && !freed; i++) { await sleep(500); freed = (await request(o, "/healthz", { timeout: 1500 })).status === 200; }
+      t.add("LIVE-26c stalled connections end", freed, "the node closes them and serves this client again");
+      for (const { s } of stalled) s.destroy();
+    });
+  },
   // Identity changes run on a copy of the fixture so that other suites keep their state.
   async () => {
     const dir = join(work, "tls");

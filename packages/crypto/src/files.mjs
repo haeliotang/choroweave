@@ -12,7 +12,7 @@ export function syncDirectory(dir) {
   try { fsyncSync(fd); } finally { closeSync(fd); }
 }
 
-/** Readers see the old file or the complete new one, never a part. With `exclusive`, an existing file is kept and EEXIST thrown. */
+/** Readers see the old file or the complete new one, never a part. With `exclusive`, an existing file is kept and EEXIST thrown; this needs hard links. */
 export function writeFileAtomic(path, bytes, mode = 0o644, { exclusive = false } = {}) {
   const temporary = join(dirname(path), `.tmp-${randomBytes(8).toString("hex")}`);
   const fd = openSync(temporary, "wx", mode);
@@ -27,6 +27,20 @@ export function writeFileAtomic(path, bytes, mode = 0o644, { exclusive = false }
     throw err;
   }
   syncDirectory(dirname(path));
+}
+
+/**
+ * Like an exclusive writeFileAtomic, but it also works without hard links (exFAT, common on USB drives).
+ * There a crash can leave a partial file; the caller reads the file back before it relies on it.
+ */
+export function writeNewFile(path, bytes, mode, { link = writeFileAtomic } = {}) {
+  try { return link(path, bytes, mode, { exclusive: true }); } catch (err) { if (!["ENOTSUP", "EOPNOTSUPP", "EPERM", "ENOSYS"].includes(err.code)) throw err; }
+  const fd = openSync(path, "wx", mode);
+  try {
+    for (let at = 0; at < bytes.length;) at += writeSync(fd, bytes, at);
+    fsyncSync(fd);
+  } catch (err) { unlinkSync(path); throw err; } finally { closeSync(fd); }
+  return syncDirectory(dirname(path));
 }
 
 export function readPrivateFile(path, maxBytes = 65536) {

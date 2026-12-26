@@ -13,7 +13,7 @@
  *  - no cryptographic package dependency; CI actions pinned to a commit; pinned Node version agrees everywhere
  *
  * The text rules find mistakes. They do not stop someone who hides a call on purpose; review does that.
- * Each rule is first run on a planted violation, so a rule that stops matching fails the gate.
+ * Each text rule is first run on a planted violation, so a rule that stops matching fails the gate.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -28,9 +28,9 @@ const read = (f) => readFileSync(join(ROOT, f), "utf8");
 const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"], { cwd: ROOT, encoding: "utf8" })
   .split("\0").filter(Boolean).filter((f) => { try { readFileSync(join(ROOT, f)); return true; } catch { return false; } });
 
-const isCode = (f) => /\.(m?js|ts|rs|html)$/.test(f) && f !== SELF;
+const isCode = (f) => /\.(?:[cm]?[jt]sx?|rs|html)$/.test(f) && f !== SELF;
 const isRuntime = (f) => isCode(f) && !f.includes("/test/") && !f.startsWith("conformance/");
-const isWorkflow = (f) => f.startsWith(".github/workflows/");
+const isWorkflow = (f) => /^\.github\/(?:workflows|actions)\//.test(f);
 const USES_CRYPTO = /["'](?:node:)?(?:crypto|tls|https)["']|\bcrypto\.(?:subtle|getRandomValues|randomUUID)\b|["']openssl["']/;
 
 /** [id, files it applies to, forbidden pattern, planted violation, {file: reason}] */
@@ -44,7 +44,7 @@ const RULES = [
   ["tls-verification-off", isCode, /rejectUnauthorized\s*:(?!\s*true\b)|NODE_TLS_REJECT_UNAUTHORIZED|checkServerIdentity|danger_accept|--ignore-certificate-errors(?!-spki-list)/, "{ rejectUnauthorized: false }"],
   ["weak-random", (f) => isRuntime(f) && !f.startsWith("scripts/build-"), /Math\.random\(/, "const token = Math.random()"],
   ["dynamic-code", isRuntime, /\beval\(|new Function\(/, 'eval("1")'],
-  ["unpinned-action", isWorkflow, /uses:\s*(?!\.\/)[^\s#]+@(?![0-9a-f]{40}\b)/, "- uses: actions/checkout@v4"],
+  ["unpinned-action", isWorkflow, /uses:\s*(?!\.\/)(?!docker:\/\/\S+@sha256:[0-9a-f]{64}\b)(?![^\s#@]+@[0-9a-f]{40}\b)[^\s#]+/, "- uses: actions/checkout@v4"],
   ["untrusted-trigger", isWorkflow, /pull_request_target|permissions:\s*write-all/, "on: pull_request_target"],
   ["skipped-check", isWorkflow, /continue-on-error:\s*true|\|\|\s*true\b/, "run: test || true"],
   ["private-key", () => true, /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----\s*\\?n?[A-Za-z0-9+/=]{16}|"keystore"[:]1,/, `-----BEGIN ${"PRIVATE"} KEY-----\nMC4CAQAwBQYDK2VwBCIEIA`],
@@ -88,7 +88,7 @@ const inventory = JSON.parse(read("security/CRYPTO-INVENTORY.json"));
     if (state !== "removed" && !c.evidence?.occurrences?.length) problems.push(`${c.name}: no location`);
   }
   for (const d of inventory.dependencies ?? []) for (const r of [d.ref, ...(d.dependsOn ?? [])]) if (!refs.has(r)) problems.push(`unknown reference ${r}`);
-  const using = files.filter((f) => isCode(f) && f.endsWith("js") && !f.includes("/test/") && USES_CRYPTO.test(read(f)));
+  const using = files.filter((f) => isCode(f) && !f.endsWith(".rs") && !f.includes("/test/") && USES_CRYPTO.test(read(f)));
   for (const f of using) if (!listed.has(f)) problems.push(`${f} uses a cryptographic API but is not in the inventory`);
   report("inventory-files", problems, `${inventory.components.length} assets, ${using.length} files with crypto APIs`);
 }
