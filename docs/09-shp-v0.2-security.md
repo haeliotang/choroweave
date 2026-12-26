@@ -78,7 +78,7 @@ RFC 10073 是为 X.509 编写的。SHP 原样采用它的签名构造以及原�
 
 ### 4.2 规则
 
-1. **创建条目**由它自己引入的一把 `identity-admin` 密钥签名。它不能证明谁拥有该名称，这一点由信任锚（§5）提供。持有 pin 的验证方从不验证这个签名；导出首个 pin 的工具 MUST 验证它。
+1. **创建条目**由它自己引入的一把 `identity-admin` 密钥签名。它不能证明谁拥有该名称，这一点由信任锚（§5）提供。持有 pin 的验证方从不验证这个签名；为信任锚导出 pin 的工具 MUST 从这里起验证每个签名。如果策略已不再允许某个旧条目的套件，只有运营者的明确决定才能用上次变更时存储的 pin 代替这项检查。
 2. **轮换**由上一条目的一把 `identity-admin` 密钥签名。它 MUST 保持 `recovery` 不变，这样被盗的管理密钥就无法把所有者锁在外面。
 3. **恢复**由上一条目的 `recovery` 密钥签名。不需要也不考虑其他任何旧密钥。它 MUST NOT 保留任何先前的密钥，并且 MUST 指定一把该日志从未用过的恢复密钥。
 4. **只有最新一条已接受条目中的密钥才能验证文档。** 文档的签名密钥离开密钥集合时，该文档必须重新签名；日志增长时，描述符也必须重新签名。需要新旧交叠时，让两把密钥同时在列一段时间。
@@ -124,7 +124,7 @@ RFC 10073 是为 X.509 编写的。SHP 原样采用它的签名构造以及原�
 - 预期签发者是所访问的源的身份。`node.id` 和 `node.origin` MUST 与之匹配。
 - `identity` MUST 等于刚刚验证过的日志的位置。
 - `capabilities` 是一个仅供参考的提示对象，例如 `{arrive, maxPlayers, roomFull}`。任何安全判断都不得依赖它。04 §4.2 的其他成员（`name`、`operator`、`endpoints`、撤销列表）均已取消；身份日志取代了撤销列表。
-- `worlds[].digest` 是该 `world.json` 确切字节的 SHA-384 摘要。
+- `worlds` 最多 256 个条目，每个条目恰好为 `{url, title, digest}`。`digest` 是该 `world.json` 确切字节的 SHA-384 摘要。`protocol`、`node` 和 `identity` 除上面列出的成员外不得有其他成员。
 - 私有世界不列出，它的所有 URL 以及 `/arrive` 给出的应答与未知世界完全相同。v0.2 没有进入私有世界的方式。
 
 ## 7. 世界清单
@@ -132,7 +132,7 @@ RFC 10073 是为 X.509 编写的。SHP 原样采用它的签名构造以及原�
 在 live 模式下，只有以下条件**全部**成立，世界才会被接受：
 
 1. 它的源有一份已验证且未过期的描述符。描述符缺失或无效都会阻止进入。
-2. 描述符中恰好列出一次该 URL，且收到的字节与其摘要相符。因此，较旧的已签名清单无法通过。
+2. 描述符中恰好列出一次该 URL，且收到的字节与其摘要相符。因此，只要节点密钥没有泄露，较旧的已签名清单就无法通过。窃取节点密钥的人可以重新列出旧清单，前提是它的作者密钥仍为当前密钥；遇到这种情况，作者密钥也要一并轮换。
 3. 清单由预期签发者签名：经门户进入时为 `portals[].target.issuer`，否则为该世界所在源的身份。
 4. `id` 等于获取它的 URL；`author.did` 等于 `proof.issuer`；`schemaVersion` 和 `protocol.version` 均为 `"0.2"`。
 5. 场景字节与 `entry.digest` 相符。客户端在解析前检查，并把同一份字节交给加载器。场景 MUST 是一个格式正确、只含一个 JSON 块的 GLB，并且自包含：除 `data:` 外不得有其他 `uri`。
@@ -140,7 +140,7 @@ RFC 10073 是为 X.509 编写的。SHP 原样采用它的签名构造以及原�
 其他规则：
 
 - `portals[].target` 为 `{url, issuer}`，两者均为必填。它取代 `target.sha256`；后者曾有三种定义，而且两个世界互相链接时无法计算。门户目标和策略只以已签名的清单为准。场景中的 `CHW_portal` 只标记门所在的节点；它的扩展版本仍为 `0.1`，其中的目标字段会被忽略。
-- 世界 URL 是规范形式的 `https` URL，使用公共 DNS 名称，不含凭据、查询串、fragment、百分号转义、空路径段或点路径段。允许带端口。IP 地址会被拒绝。
+- 世界 URL 是规范形式的 `https` URL，使用公共 DNS 名称，不含凭据、查询串、fragment、百分号转义、空路径段或点路径段。路径段只使用 `A-Z a-z 0-9 . _ -`，且不以点开头；URL 最长 2048 个字符。允许带端口。IP 地址会被拒绝。
 - 服务器 MUST 原样提供已签名的字节。清单中的所有 URL 在签名时即为最终值；使用其他主机名的部署要签署自己的清单。
 - `bundleDigest` 已取消。`entry.digest` 覆盖唯一的场景文件，其余内容由签名覆盖。
 - 摘要或位置不匹配时，客户端 MAY 将全部内容重新获取一次，因为此时可能正在发布。再不匹配则失败。
@@ -151,11 +151,11 @@ RFC 10073 是为 X.509 编写的。SHP 原样采用它的签名构造以及原�
 路径为目标世界所在源的 `/arrive` 和 `/arrive/consume`，取代 `/portal/arrive`。
 
 1. 客户端生成 32 个随机字节，发送 `POST /arrive`，内容为 `{targetWorld, sessionId, nonce, proofHash}`。`proofHash` 是这 32 个原始字节的 SHA-256 摘要。`nonce` 为 16 到 64 个 base64url 字符；节点拒绝最近 10 分钟内见过的 nonce。
-2. 节点应答 `{token, expiresAt, world, sessionId}`。`expiresAt` 是自 1970 年起的毫秒数，最多比当前时间晚 60 秒。应答中没有 `spawn`；04 §6.4 落点顺序的第 1 步不适用。
+2. 节点应答 `{token, expiresAt, world, sessionId}`，并且 MAY 加上 `node`（它的源），仅供参考。`expiresAt` 是自 1970 年起的毫秒数，最多比当前时间晚 60 秒。应答中没有 `spawn`；04 §6.4 落点顺序的第 1 步不适用。
 3. 客户端发送 `POST /arrive/consume`，内容为 `{token, secret}`，其中 `secret` 是这 32 个字节的 base64url 形式。
 4. 节点先比较 secret。secret 错误不会消耗 token。接着检查是否重复使用和是否过期，在同一步中把 token 标记为已使用，并返回 `{world, sessionId}`，由客户端比对。
 
-错误为 JSON `{error}`：400 `E_BAD_REQUEST`、`E_BAD_SESSION`、`E_BAD_NONCE`、`E_BAD_PROOF`；403 `E_TOKEN_PROOF`；404 `E_NOT_FOUND`、`E_TOKEN_UNKNOWN`；409 `E_NONCE_REPLAY`、`E_TOKEN_REPLAY`、`E_ROOM_FULL`；410 `E_TOKEN_EXPIRED`；429 `E_RATE_LIMITED`、`E_SESSION_QUOTA`；503 `E_BUSY`。
+请求为 `application/json`，最多 4096 字节。错误为 JSON `{error}`：400 `E_BAD_REQUEST`、`E_BAD_SESSION`、`E_BAD_NONCE`、`E_BAD_PROOF`；403 `E_TOKEN_PROOF`；404 `E_NOT_FOUND`、`E_TOKEN_UNKNOWN`；409 `E_NONCE_REPLAY`、`E_TOKEN_REPLAY`、`E_ROOM_FULL`；410 `E_TOKEN_EXPIRED`；413 `E_TOO_LARGE`；415 `E_CONTENT_TYPE`；429 `E_RATE_LIMITED`、`E_SESSION_QUOTA`；503 `E_BUSY`。其他方法得到 405 `E_METHOD`；内部故障得到 500 `E_INTERNAL`，不含细节。
 
 这样可以在 token 单独泄露、而 consume 请求没有泄露时提供保护。它防不住能够读到该请求的人。
 

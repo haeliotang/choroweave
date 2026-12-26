@@ -78,7 +78,7 @@ All members are required and no others are allowed.
 
 ### 4.2 Rules
 
-1. **Inception** is signed by an `identity-admin` key it introduces. It proves nothing about who owns the name; that comes from a trust anchor (§5). A verifier with a pin never evaluates this signature; the tool that exports the first pin MUST.
+1. **Inception** is signed by an `identity-admin` key it introduces. It proves nothing about who owns the name; that comes from a trust anchor (§5). A verifier with a pin never evaluates this signature; the tool that exports a pin for a trust anchor MUST evaluate every signature from here on. If the policy no longer allows a suite of an old entry, only an explicit decision of the operator can replace this check by the pin stored at the last change.
 2. **Rotation** is signed by an `identity-admin` key of the previous entry. It MUST keep `recovery` unchanged, so that a stolen admin key cannot lock the owner out.
 3. **Recovery** is signed by the `recovery` key of the previous entry. No other older key is needed or considered. It MUST NOT keep any earlier key, and MUST name a recovery key that the log has not used before.
 4. **Only the keys of the latest accepted entry verify documents.** A document must be signed again when its key leaves the set; a descriptor also when the log grows. Overlap is made by keeping both keys listed for a while.
@@ -124,7 +124,7 @@ First contact cannot be made post-quantum by a signature. A trust store holds an
 - The expected issuer is the identity of the origin contacted. `node.id` and `node.origin` MUST match it.
 - `identity` MUST equal the position of the log that was just verified.
 - `capabilities` is an object of informative hints, for example `{arrive, maxPlayers, roomFull}`. No security decision may depend on it. The other members of 04 §4.2 (`name`, `operator`, `endpoints`, revocation list) are gone; the identity log replaces revocation lists.
-- `worlds[].digest` is the SHA-384 digest of the exact bytes of that `world.json`.
+- `worlds` has at most 256 entries of exactly `{url, title, digest}`. `digest` is the SHA-384 digest of the exact bytes of that `world.json`. `protocol`, `node` and `identity` have no other members than those shown.
 - A private world is not listed, and all its URLs and `/arrive` answer exactly like an unknown world. v0.2 has no way to enter one.
 
 ## 7. World manifest
@@ -132,7 +132,7 @@ First contact cannot be made post-quantum by a signature. A trust store holds an
 In live mode a world is accepted only if **all** of these hold:
 
 1. Its origin has a verified, unexpired descriptor. A missing or invalid descriptor blocks entry.
-2. The descriptor lists the exact URL once, and the received bytes match its digest. An older signed manifest therefore does not pass.
+2. The descriptor lists the exact URL once, and the received bytes match its digest. An older signed manifest therefore does not pass while the node key is safe. A thief of the node key can list an older manifest again if its author key is still current; rotate the author key too in that case.
 3. The manifest is signed by the expected issuer: `portals[].target.issuer` when entered through a portal, otherwise the identity of the world's origin.
 4. `id` equals the URL it was fetched from; `author.did` equals `proof.issuer`; `schemaVersion` and `protocol.version` are `"0.2"`.
 5. The scene bytes match `entry.digest`. The client checks them before parsing and hands the same bytes to the loader. The scene MUST be one well-formed GLB with a single JSON chunk, and self-contained: no `uri` other than `data:`.
@@ -140,7 +140,7 @@ In live mode a world is accepted only if **all** of these hold:
 Further rules:
 
 - `portals[].target` is `{url, issuer}`, both required. It replaces `target.sha256`, which had three definitions and could not be computed for two worlds that link to each other. The signed manifest is the only source of portal targets and policy. `CHW_portal` in the scene only marks the door node; it stays at extension version `0.1`, and its target fields are ignored.
-- A world URL is canonical `https` with a public DNS name and no credentials, query, fragment, percent-escape, empty segment or dot segment. A port is allowed. IP addresses are refused.
+- A world URL is canonical `https` with a public DNS name and no credentials, query, fragment, percent-escape, empty segment or dot segment. Path segments use only `A-Z a-z 0-9 . _ -` and do not start with a dot; the URL has at most 2048 characters. A port is allowed. IP addresses are refused.
 - Servers MUST serve the signed bytes unchanged. All URLs in a manifest are final when it is signed; a deployment with other host names signs its own manifest.
 - `bundleDigest` is removed. `entry.digest` covers the one scene file, and the signature covers the rest.
 - On a digest or position mismatch a client MAY fetch everything once more, because a publication may be in progress. Then it fails.
@@ -151,11 +151,11 @@ Further rules:
 The paths are `/arrive` and `/arrive/consume` at the origin of the target world. They replace `/portal/arrive`.
 
 1. The client creates 32 random bytes and sends `POST /arrive` with `{targetWorld, sessionId, nonce, proofHash}`. `proofHash` is the SHA-256 digest of the 32 raw bytes. `nonce` is 16 to 64 base64url characters; a node refuses one it has seen in the last 10 minutes.
-2. The node answers `{token, expiresAt, world, sessionId}`. `expiresAt` is in milliseconds since 1970 and at most 60 s ahead. There is no `spawn`; step 1 of the landing order in 04 §6.4 does not apply.
+2. The node answers `{token, expiresAt, world, sessionId}`, and MAY add `node`, its origin, as a hint. `expiresAt` is in milliseconds since 1970 and at most 60 s ahead. There is no `spawn`; step 1 of the landing order in 04 §6.4 does not apply.
 3. The client sends `POST /arrive/consume` with `{token, secret}`, where `secret` is the base64url form of the 32 bytes.
 4. The node compares the secret first. A wrong secret does not use up the token. Then it checks for reuse and expiry, marks the token used in the same step and returns `{world, sessionId}`, which the client compares.
 
-Errors are JSON `{error}`: 400 `E_BAD_REQUEST`, `E_BAD_SESSION`, `E_BAD_NONCE`, `E_BAD_PROOF`; 403 `E_TOKEN_PROOF`; 404 `E_NOT_FOUND`, `E_TOKEN_UNKNOWN`; 409 `E_NONCE_REPLAY`, `E_TOKEN_REPLAY`, `E_ROOM_FULL`; 410 `E_TOKEN_EXPIRED`; 429 `E_RATE_LIMITED`, `E_SESSION_QUOTA`; 503 `E_BUSY`.
+Requests are `application/json` of at most 4096 bytes. Errors are JSON `{error}`: 400 `E_BAD_REQUEST`, `E_BAD_SESSION`, `E_BAD_NONCE`, `E_BAD_PROOF`; 403 `E_TOKEN_PROOF`; 404 `E_NOT_FOUND`, `E_TOKEN_UNKNOWN`; 409 `E_NONCE_REPLAY`, `E_TOKEN_REPLAY`, `E_ROOM_FULL`; 410 `E_TOKEN_EXPIRED`; 413 `E_TOO_LARGE`; 415 `E_CONTENT_TYPE`; 429 `E_RATE_LIMITED`, `E_SESSION_QUOTA`; 503 `E_BUSY`. Another method gets 405 `E_METHOD`; an internal fault gets 500 `E_INTERNAL` without details.
 
 This protects a token that leaks separately from the consume request. It does not protect against someone who can read that request.
 

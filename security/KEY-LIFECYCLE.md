@@ -24,7 +24,7 @@ Owner, node and recovery keys have separate passphrases; the node passphrase mus
 | Theft or loss of the admin key | `identity.mjs recover` | recovery key | Node verifiers follow; browsers need a new anchor |
 | Break of the composite suite | new policy, then `identity.mjs recover` | recovery key | need the new policy |
 | Loss or theft of the recovery key | new identity history with a higher `epoch` | operator's decision | need a new anchor |
-| World changed | `identity.mjs publish` | author key | nothing |
+| World changed | `identity.mjs publish` | all three keys: author to sign, admin and node to check and copy the state | nothing |
 
 Restart the node after each of these. It reads its state once.
 

@@ -22,7 +22,7 @@ World content is public. There are no accounts, stored visitor data or payment d
 | Active network attacker with a false certificate | replace every response | signatures checked against compiled-in anchors; descriptor lists the world digest | can answer `/arrive` itself and learn the session id; can block |
 | Same, with a quantum computer | forge the TLS certificate and Ed25519 | ML-DSA-65 in every signature | as above; also replaces a client loaded over HTTPS |
 | Malicious world author | any manifest and scene under an own identity | target rules, size limits, self-contained scenes, no redirect | offensive content; bugs in the renderer |
-| Malicious or compromised node | all its own files; its node key | cannot sign as author or admin; cannot change anchors | can serve an old log and new descriptors to clients that have not seen the change, until the anchor expires |
+| Malicious or compromised node | all its own files; its node key | cannot sign as author or admin; cannot change anchors | can serve an old log and new descriptors to clients that have not seen the change, until the anchor expires; can list an older signed world again while its author key is current |
 | Thief of the admin key | write rotations | recovery key wins over every later entry | until the owner notices and recovers |
 | Thief of the recovery key | take over the identity | – | only a new anchor with a higher epoch helps |
 | Attacker with a signature break of one family | forge half of a signature | the other half; recovery uses a third family | a break of SHA-2 |
@@ -41,7 +41,7 @@ World content is public. There are no accounts, stored visitor data or payment d
 
 ## Harvest now, decrypt later
 
-Little here is worth recording: worlds are public, tokens expire in seconds, and secrets are never sent. What a recording can reveal is who visited which world and when. This is protected up to the TLS endpoint. If a proxy ends TLS, the proxy decides the protection.
+Little here is worth recording: worlds are public, tokens expire in seconds, and private keys are never sent. The arrive secret is sent once inside TLS and is useless seconds later. What a recording can reveal is who visited which world and when. This is protected up to the TLS endpoint. If a proxy ends TLS, the proxy decides the protection.
 
 ## Not applicable
 

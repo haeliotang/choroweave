@@ -41,7 +41,7 @@ A state applies per suite **and** per purpose.
 3. Set the old suite to `verify-only`, then remove it. Identities whose pins are past the change stay valid, because signatures before a pin are not evaluated.
 4. If the admin suite itself is broken, skip step 2 and use the recovery key.
 
-`packages/crypto/test/agility.test.mjs` runs this sequence.
+`packages/crypto/test/agility.test.mjs` runs steps 2 to 4 through the library. `identity.mjs rotate` keeps one key per purpose and re-signs everything at once, so one identity needs no overlap; listing two keys for one purpose is possible only through the library.
 
 ## Runtime versions
 
