@@ -27,12 +27,23 @@ P0 is now in **Release Candidate / External Validation**, not feature developmen
 | Protocol vectors | JavaScript **108/108**, Rust **134/134** | cross-language | `fixtures/shp-0.2/`, `conformance/rust-verifier/` |
 | Unified report | PASS, layers separated | mock + live | `pnpm report:p0` |
 | Coverage matrix | 22 cases × layers; 7 mock-only disclosed | — | `fixtures/p0/coverage.json` |
-| Performance — loopback, headed and headless (strict) | ⬜ **not verified for `p0-rc6`** | loopback | `scripts/perf-p0.mjs --strict` |
+| Performance — headed loopback (strict) | cold p50 **0.17 s** / p95 **0.21 s**; warm p50 **44 ms** / p95 **47 ms**; strict PASS (1 run) | loopback | `scripts/perf-p0.mjs --strict` |
+| Performance — headless loopback (strict) | ⚠️ **2 of 4 runs pass**; cold p95 2.76 to **5.33 s**, over the 5 s budget twice; warm p95 0.38 to 0.87 s | loopback | `scripts/perf-p0.mjs --strict` |
+| Target restart recovery | rollback before restart + successful retry after restart, in all 5 runs | loopback | `scripts/perf-p0.mjs` |
 | CI (Ubuntu 24.04, Node 24.24.0, Chrome 159) | all functional suites above, plus the crypto gate and `pnpm audit`; **not** strict perf | — | GitHub Actions |
 
 Performance notes: cold start uses a **fresh browser process** per sample; warm uses one page and the real portal UI. `--strict` exits non-zero on budget failure and now requires **both** rollback-before-restart and retry-after-restart. Remote profiles are only accepted after **DNS resolution + TLS verification of the client and both node endpoints**; the report records addresses/TLS details, and `--validate-only` performs just that check. Public rejects any private/loopback resolution; LAN rejects loopback. CI measures none of these profiles.
 
-**`p0-rc6` has no valid performance measurement yet.** On 2026-12-26 and 2026-12-27 other programs kept the development machine at a load average of about 80 to 200, so no result would say anything about this version. The functional suites passed under that load. The last valid figures belong to `p0-rc5` and are on this page at that tag; they do not carry over. Cold start depends strongly on the environment.
+Measured on 2026-12-27 at runtime baseline `ea158ea` (Apple M1 Pro, macOS 27.3, Node 24.11, Chrome 159; 10 cold and 20 warm samples per run). After the first headless run failed, `p0-rc5` and `p0-rc6` were run alternately, three times each. The number of runs was fixed in advance and every run is listed. Values are p50 / p95:
+
+| Headless run | `p0-rc5` cold (s) | `p0-rc5` warm (s) | `p0-rc6` cold (s) | `p0-rc6` warm (s) |
+|---|---|---|---|---|
+| first | – | – | 2.55 / **5.33**, FAIL | 0.27 / 0.38 |
+| round 1 | 2.43 / 2.47 | 0.40 / 0.49 | 2.49 / **5.20**, FAIL | 0.60 / 0.87 |
+| round 2 | 2.69 / 2.85 | 0.80 / 1.22 | 2.31 / 2.76 | 0.32 / 0.48 |
+| round 3 | 2.53 / 2.95 | 0.32 / 0.49 | 2.60 / 2.84 | 0.43 / 0.52 |
+
+**The headless cold-start budget is not met reliably, and the cause of the two failures is not established.** Headless Chrome renders in software on the CPU. Headless runs started at a load average below 7, but other programs were active and the load rose to between 5 and 16 during the runs. The headed run started at 11. A separate diagnostic of 40 cold starts per version, in alternating blocks, gave the same median (2.32 s for both). Its only sample over 5 s came from `p0-rc5` (9.4 s, at a load above 50); the slowest from `p0-rc6` was 2.98 s. So there is no sign of a slower typical start, but a longer tail in `p0-rc6` is not ruled out. Do not extrapolate to other devices.
 
 ## 3. What external validation must record
 
@@ -55,7 +66,7 @@ Performance notes: cold start uses a **fresh browser process** per sample; warm 
 | CI auto-runs live nodes + browser E2E | ✅ |
 | **external independent reproduction** | ⬜ pending |
 | **LAN + public performance profiles** | ⬜ pending |
-| **cold p95 < 5 s / warm p95 < 1.5 s on required profiles** | ⬜ loopback; ⬜ LAN/public |
+| **cold p95 < 5 s / warm p95 < 1.5 s on required profiles** | ✅ loopback headed; ⚠️ loopback headless (2 of 4 runs); ⬜ LAN/public |
 | SHP v0.2 final freeze | ⬜ after feedback |
 | G0 review | ⬜ 2027-01-25 target |
 

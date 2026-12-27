@@ -27,12 +27,23 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 | 协议向量 | JavaScript **108/108**，Rust **134/134** | 跨语言 | `fixtures/shp-0.2/`、`conformance/rust-verifier/` |
 | 统一报告 | PASS，层级分离 | mock + live | `pnpm report:p0` |
 | 覆盖矩阵 | 22 条 × 层级；7 条 mock-only 已披露 | — | `fixtures/p0/coverage.json` |
-| 性能 — loopback，headed 与 headless（strict） | ⬜ **`p0-rc6` 尚未验证** | loopback | `scripts/perf-p0.mjs --strict` |
+| 性能 — headed loopback（strict） | 冷 p50 **0.17 s** / p95 **0.21 s**；热 p50 **44 ms** / p95 **47 ms**；strict PASS（1 轮） | loopback | `scripts/perf-p0.mjs --strict` |
+| 性能 — headless loopback（strict） | ⚠️ **4 轮中 2 轮通过**；冷 p95 为 2.76 至 **5.33 s**，两次超出 5 s 预算；热 p95 为 0.38 至 0.87 s | loopback | `scripts/perf-p0.mjs --strict` |
+| 目标重启恢复 | 重启前回滚 + 重启后重试成功，5 轮全部如此 | loopback | `scripts/perf-p0.mjs` |
 | CI（Ubuntu 24.04、Node 24.24.0、Chrome 159） | 以上全部功能套件，加密码门禁与 `pnpm audit`；**不含** strict 性能 | — | GitHub Actions |
 
 性能口径：冷启动**每个样本全新浏览器进程**；热切换同页真实门户 UI。`--strict` 超预算返回非零，且现在要求**重启前回滚与重启后重试同时为真**。远程档案在采样前校验**客户端 + 两个节点的 DNS 解析与 TLS**，并把地址/TLS 明细写入报告；`--validate-only` 可只做拓扑验证。public 拒绝任何私有/loopback 解析，LAN 拒绝 loopback。CI 不测量其中任何档案。
 
-**`p0-rc6` 还没有有效的性能测量。** 2026-12-26 与 2026-12-27，其他程序使开发机的平均负载保持在约 80 至 200，此时的结果不能说明本版本的快慢。功能套件在该负载下全部通过。最近一次有效数字属于 `p0-rc5`，见该 tag 下的本页，不沿用到本版本。冷启动受环境影响很大。
+2026-12-27 在运行时基线 `ea158ea` 上测量（Apple M1 Pro、macOS 27.3、Node 24.11、Chrome 159；每轮冷 10 次、热 20 次）。首轮 headless 未通过后，`p0-rc5` 与 `p0-rc6` 交替运行，各三轮。轮数事先确定，每一轮都列在下面。数值为 p50 / p95：
+
+| Headless 轮次 | `p0-rc5` 冷（s） | `p0-rc5` 热（s） | `p0-rc6` 冷（s） | `p0-rc6` 热（s） |
+|---|---|---|---|---|
+| 首轮 | – | – | 2.55 / **5.33**，未通过 | 0.27 / 0.38 |
+| 第 1 轮 | 2.43 / 2.47 | 0.40 / 0.49 | 2.49 / **5.20**，未通过 | 0.60 / 0.87 |
+| 第 2 轮 | 2.69 / 2.85 | 0.80 / 1.22 | 2.31 / 2.76 | 0.32 / 0.48 |
+| 第 3 轮 | 2.53 / 2.95 | 0.32 / 0.49 | 2.60 / 2.84 | 0.43 / 0.52 |
+
+**Headless 冷启动不能稳定达到预算，两次未通过的原因没有确定。** Headless Chrome 在 CPU 上做软件渲染。各轮 headless 开始时平均负载低于 7，但其他程序仍在活动，运行结束时负载为 5 至 16。headed 那一轮开始时负载为 11。另做了一次诊断，两个版本分块交替，各冷启动 40 次：中位数相同（均为 2.32 s）；唯一超过 5 s 的样本来自 `p0-rc5`（9.4 s，当时负载超过 50），`p0-rc6` 最慢为 2.98 s。因此没有迹象表明通常的启动变慢，但不能排除 `p0-rc6` 的慢样本更多。不要外推到其他设备。
 
 ## 3. 外部验证必须记录
 
@@ -55,7 +66,7 @@ P0 现在处于 **Release Candidate / External Validation**，不是功能开发
 | CI 自动跑双节点 + 浏览器 E2E | ✅ |
 | **外部独立复现** | ⬜ 待完成 |
 | **LAN + 公网性能档案** | ⬜ 待完成 |
-| **规定档案上冷 p95 <5s / 热 p95 <1.5s** | ⬜ loopback；⬜ LAN/公网 |
+| **规定档案上冷 p95 <5s / 热 p95 <1.5s** | ✅ loopback headed；⚠️ loopback headless（4 轮中 2 轮）；⬜ LAN/公网 |
 | SHP v0.2 最终冻结 | ⬜ 外部反馈后 |
 | G0 评审 | ⬜ 目标 2027-01-25 |
 
