@@ -54,6 +54,7 @@ This field records **protocol functionality only**. A software-rendered browser 
 | Warm samples (N) and p50/p95 | |
 | Restart recovery (rollback + retry) | PASS / FAIL |
 | `perf-p0 --strict` result | PASS / FAIL |
+| `headless` and `gpuRaster` in the report (the tag `p0-rc6` has no `gpuRaster`; it is on there) | |
 | Report path (`perf-p0-*.json`) | |
 | Performance result | **PASS / FAIL** |
 

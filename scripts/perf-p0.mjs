@@ -18,6 +18,10 @@
  * Samples: P0_PERF_SAMPLES (warm, default 20), P0_PERF_COLD (default 10).
  * A remote profile is validated (non-loopback; public rejects private ranges) so it
  * cannot be claimed by merely changing a label.
+ *
+ * Headless runs use software GL. There Chrome also draws its own window on the CPU and
+ * the page's WebGL work waits behind it, so GPU raster is off. P0_PERF_GPU_RASTER=1
+ * turns it back on (the condition used up to p0-rc6); results of the two do not compare.
  */
 import { chromium } from "playwright-core";
 import { POLICY } from "../packages/crypto/src/index.mjs";
@@ -25,6 +29,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createServer, isIP } from "node:net";
 import { promises as dns } from "node:dns";
 import { request as httpsRequest } from "node:https";
+import { loadavg } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -173,7 +178,9 @@ if (REMOTE) {
 }
 
 const chromePath = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const args = ["--no-sandbox", ...(HEADED ? [] : ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])];
+const GPU_RASTER = HEADED || process.env.P0_PERF_GPU_RASTER === "1";
+const renderFlags = [...(HEADED ? [] : ["--enable-unsafe-swiftshader", "--use-angle=swiftshader"]), ...(GPU_RASTER ? [] : ["--disable-gpu-rasterization"])];
+const args = ["--no-sandbox", ...renderFlags];
 if (!REMOTE) args.push("--host-resolver-rules=MAP alice.example 127.0.0.1,MAP hana.example 127.0.0.1");
 if (process.env.P0_HOST_RESOLVER) args.push(`--host-resolver-rules=${process.env.P0_HOST_RESOLVER}`);
 if (pins) args.push(`--ignore-certificate-errors-spki-list=${pins}`);
@@ -181,6 +188,7 @@ const launchOpts = { executablePath: chromePath, headless: !HEADED, args };
 let browser = null;
 const cold = [];
 const warm = [];
+const coldLoad = []; // 1-minute load average after each cold sample
 let restart = null;
 try {
   // Cold start: fresh browser process per sample.
@@ -192,6 +200,7 @@ try {
     await page.goto(BASE, { waitUntil: "load", timeout: 30000 });
     await page.waitForFunction(() => window.__P0__?.status().world, null, { timeout: 30000 });
     cold.push(Date.now() - t0);
+    coldLoad.push(+loadavg()[0].toFixed(1));
     await b.close();
   }
 
@@ -246,16 +255,20 @@ const perfPass = cold.length > 0 && warm.length > 0 &&
   restartOk &&
   (REMOTE ? remoteTopology?.ok === true : true);
 const report = {
-  schema: "p0-perf/0.2",
+  schema: "p0-perf/0.3",
   generatedAt: new Date().toISOString(),
   profile: PROFILE,
   remote: REMOTE,
   headless: !HEADED,
+  gpuRaster: GPU_RASTER,
+  renderFlags,
   clientUrl: BASE,
   nodeOrigins: REMOTE ? { a: process.env.P0_NODE_A_ORIGIN || null, b: process.env.P0_NODE_B_ORIGIN || null } : { a: "https://alice.example:8443", b: "https://hana.example:8444" },
   samples: { cold: COLD_N, warm: WARM_N },
   coldStartMs: summary(cold),
   warmTraversalMs: summary(warm),
+  rawMs: { cold, warm }, // in run order
+  coldLoadAverage: coldLoad,
   restartRecovery: REMOTE ? { skipped: "remote profile does not restart the target node" } : restart,
   restartGate: restartOk,
   remoteTopology,

@@ -54,6 +54,7 @@
 | 热切换样本数 N 与 p50/p95 | |
 | 重启恢复（回滚 + 重试） | PASS / FAIL |
 | `perf-p0 --strict` 结果 | PASS / FAIL |
+| 报告中的 `headless` 与 `gpuRaster`（标签 `p0-rc6` 没有 `gpuRaster`，其中为开启） | |
 | 报告路径（`perf-p0-*.json`） | |
 | 性能结论 | **PASS / FAIL** |
 
