@@ -1,6 +1,6 @@
 # SHP v0.2 security revision
 
-> Status: **draft for v0.2** (2026-12-26, [ADR-17](../decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)). Specification licence: CC-BY-4.0.
+> Status: **v0.2 release candidate** (`p0-rc6`, candidate freeze; 2026-12-26, [ADR-17](../decisions/ADR-0017-crypto-agility-and-hybrid-signatures.md)). Specification licence: CC-BY-4.0.
 > SHP v0.1 stays as a historical specification. v0.2 implementations reject v0.1 documents. v0.1 signatures and acceptance evidence do not carry over.
 > Chinese version: [`../09-shp-v0.2-security.md`](../09-shp-v0.2-security.md). If the two differ, this English text decides.
 

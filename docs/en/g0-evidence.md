@@ -7,9 +7,9 @@
 
 | Field | Value |
 |---|---|
-| RC tag | `p0-rc5` |
-| Runtime baseline | `f8d19a0` |
-| Tag commit | `0a01a55` (merge commit of PR #3; runtime diff vs `f8d19a0` must be empty) |
+| RC tag | `p0-rc6` |
+| Runtime baseline | `ea158ea` |
+| Tag commit | output of `git rev-parse p0-rc6^{commit}` (the runtime diff in [`p0-rc.md`](p0-rc.md) must be empty) |
 | Evidence commit | `<commit containing this bundle>` |
 | Rule | If runtime files changed, a new RC tag and a full re-run are required |
 
@@ -32,9 +32,10 @@ Include: how nodes were launched, world directories, trust anchors, and whether 
 | RC commit tested | |
 | Wall-clock time (clone → report) | |
 | Mock conformance | `44/44`? |
-| Live node protocol | `12/12`? |
-| Live hardening | `5/5`? |
-| Live browser E2E | `16/16`? |
+| Crypto gate, crypto layer, vectors | PASS, `53/53`, `108/108`? |
+| Live node protocol | `25/25`? |
+| Live hardening | `23/23`? |
+| Live browser E2E | `28/28`? |
 | Unified report | PASS? |
 | Functional result | **PASS / FAIL** |
 | Failure output / gaps | |
@@ -73,13 +74,13 @@ Rules:
 
 ## 6. G0 sign-off checklist
 
-- [ ] RC commit recorded and runtime diff vs `f8d19a0` is empty
+- [ ] RC commit recorded and runtime diff vs `ea158ea` is empty
 - [ ] External developer (not project member) functional reproduction recorded
 - [ ] Functional and performance results recorded **separately**
 - [ ] LAN and public profiles sampled with topology reports (or explicitly declared out of scope by G0 review)
 - [ ] Strict performance targets met on the required profiles, or an explicit waiver recorded
 - [ ] Topology, deployment, browser perf, and conformance artifacts linked
-- [ ] SHP v0.1 final freeze decision recorded after external feedback
+- [ ] SHP v0.2 final freeze decision recorded after external feedback
 
 
 ## RC4 record (appended 2026-11-10)
@@ -92,4 +93,10 @@ Rules:
 
 - Candidate `p0-rc5` uses runtime baseline `f8d19a0` and supersedes `p0-rc4`; the tag points to `0a01a55`. No external validation has run.
 - Reason: ADR-15 changed the viewer, the P0 worlds and schema descriptions.
-- G0 evidence must bind to `p0-rc5`; evidence from `p0-rc4` and earlier is historical only and must not be reused.
+- At that time G0 evidence had to bind to `p0-rc5` (now superseded by RC6); evidence from `p0-rc4` and earlier is historical only and must not be reused.
+
+## RC6 record (appended 2026-12-27)
+
+- Candidate `p0-rc6` uses runtime baseline `ea158ea` and supersedes `p0-rc5`. No external validation has run.
+- Reason: ADR-17 replaced the signature, identity and transport security (SHP v0.2). Protocol, viewer, node, schemas and signed worlds changed.
+- G0 evidence must bind to `p0-rc6`; evidence from `p0-rc5` and earlier is historical only and must not be reused.

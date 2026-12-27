@@ -47,7 +47,7 @@ The output is `apps/playground/dist-live`. Rebuild before an anchor expires, and
 
 ## 3. Start a node
 
-Copy the content of `alice-state/current/server/` to the node, readable only by the service user. Then, with Node 24.24.0 or newer:
+Copy the content of `alice-state/current/server/` to the node, readable only by the service user. The node that serves the client also needs `apps/playground/dist-live`. Then, with Node 24.24.0 or newer:
 
 ```bash
 node scripts/serve-node.mjs --state /srv/choroweave/server --host 0.0.0.0 --port 443 \
@@ -105,11 +105,11 @@ openssl s_client -connect alice.example.org:443 -tls1_3 -groups X25519 </dev/nul
 openssl s_client -connect alice.example.org:443 -tls1_2 </dev/null
 ```
 
-Then run the browser measurements with `P0_PERF_REMOTE=1`; [`scripts/perf-p0.mjs`](../../scripts/perf-p0.mjs) lists the variables. `--validate-only` proves DNS and TLS only.
+Then run the browser measurements with `P0_PERF_REMOTE=1`; [`scripts/perf-p0.mjs`](../../scripts/perf-p0.mjs) lists the variables. With a private CA also set `P0_PERF_CA` to its certificate. The check uses the DNS or hosts file of the machine; `P0_HOST_RESOLVER` changes only Chrome. `--validate-only` proves DNS and TLS only.
 
 ## 6. Known limit for public hosts
 
-The P0 viewer still opens two fixed worlds (`LIVE` in `apps/playground/src/main.js`: `alice.example:8443` and `hana.example:8444`). For a LAN test, map these names to the hosts. A public domain needs a small viewer change that chooses the start world; this is not part of the security work.
+The P0 viewer still opens two fixed worlds (`LIVE` in `apps/playground/src/main.js`: `alice.example:8443` and `hana.example:8444`). A LAN test must therefore use these names and ports instead of the ones in §2 and §3: identities `did:web:alice.example%3A8443` and `did:web:hana.example%3A8444`, the same ports in every manifest URL and issuer, certificates from a private CA that the browser trusts, and both names mapped to the hosts. A public domain needs a small viewer change that chooses the start world; this is not part of the security work.
 
 ## 7. Checklist
 

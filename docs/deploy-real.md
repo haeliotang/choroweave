@@ -47,7 +47,7 @@ CHOROWEAVE_TRUST_FILE=./trust.json pnpm build
 
 ## 3. 启动节点
 
-把 `alice-state/current/server/` 的内容复制到节点，只允许服务用户读取。然后用 Node 24.24.0 或更新版本运行：
+把 `alice-state/current/server/` 的内容复制到节点，只允许服务用户读取。提供客户端的节点还需要 `apps/playground/dist-live`。然后用 Node 24.24.0 或更新版本运行：
 
 ```bash
 node scripts/serve-node.mjs --state /srv/choroweave/server --host 0.0.0.0 --port 443 \
@@ -105,11 +105,11 @@ openssl s_client -connect alice.example.org:443 -tls1_3 -groups X25519 </dev/nul
 openssl s_client -connect alice.example.org:443 -tls1_2 </dev/null
 ```
 
-然后用 `P0_PERF_REMOTE=1` 运行浏览器测量，变量见 [`scripts/perf-p0.mjs`](../scripts/perf-p0.mjs)。`--validate-only` 只证明 DNS 与 TLS 可用。
+然后用 `P0_PERF_REMOTE=1` 运行浏览器测量，变量见 [`scripts/perf-p0.mjs`](../scripts/perf-p0.mjs)。使用私有 CA 时还要把 `P0_PERF_CA` 设为其证书。校验使用本机的 DNS 或 hosts 文件；`P0_HOST_RESOLVER` 只影响 Chrome。`--validate-only` 只证明 DNS 与 TLS 可用。
 
 ## 6. 公网主机的已知限制
 
-P0 查看器仍然只打开两个固定世界（`apps/playground/src/main.js` 中的 `LIVE`：`alice.example:8443` 和 `hana.example:8444`）。LAN 测试可以把这两个名字映射到主机。公网域名需要对查看器做一处小改动来选择起始世界，这不属于本次安全工作。
+P0 查看器仍然只打开两个固定世界（`apps/playground/src/main.js` 中的 `LIVE`：`alice.example:8443` 和 `hana.example:8444`）。因此 LAN 测试必须用这些名称和端口代替 §2 与 §3 中的：身份为 `did:web:alice.example%3A8443` 和 `did:web:hana.example%3A8444`，所有清单的 URL 与 issuer 使用同样的端口，证书来自浏览器信任的私有 CA，并把两个名字映射到主机。公网域名需要对查看器做一处小改动来选择起始世界，这不属于本次安全工作。
 
 ## 7. 检查清单
 

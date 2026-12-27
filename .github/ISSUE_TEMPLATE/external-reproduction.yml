@@ -7,19 +7,19 @@ body:
     attributes:
       value: |
         This form records an **external reproduction**. Do not include secrets, private keys or personal data.
-        Target: two nodes, `pixel-rooftop` ↔ `neon-alley`, bidirectional 10/10, `weave-check` 22/22, within 30 minutes.
+        Target: two nodes, `pixel-rooftop` ↔ `neon-alley`, all suites of `docs/en/reproduce-p0.md`, within 30 minutes.
   - type: input
     id: commit
     attributes:
       label: Commit / date tested
-      placeholder: f8f2e75 (2026-11-07)
+      placeholder: p0-rc6, output of `git rev-parse HEAD` (2027-01-10)
     validations:
       required: true
   - type: input
     id: environment
     attributes:
       label: Environment
-      placeholder: macOS 15, Node 22, Chrome 140, LAN, local mkcert CA
+      placeholder: macOS 27, Node 24.24.0, Chrome 159, loopback, fixture CA
     validations:
       required: true
   - type: dropdown
@@ -27,7 +27,7 @@ body:
     attributes:
       label: Overall result
       options:
-        - Fully reproduced (10/10 + 22/22)
+        - "Fully reproduced (REPORT: PASS with 44/44, 25/25, 23/23, 28/28)"
         - Partially reproduced (describe where it stopped)
         - Blocked by documentation gap
         - Blocked by bug
